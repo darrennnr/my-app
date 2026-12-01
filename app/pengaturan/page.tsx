@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import AppShell from "../components/AppShell";
 import {
   AccessibilityIcon,
@@ -10,6 +10,7 @@ import {
   EditIcon,
   GearIcon,
   InfoIcon,
+  LockIcon,
   LogoutIcon,
   MonitorIcon,
   MoonIcon,
@@ -17,14 +18,13 @@ import {
   SunIcon,
   UserOutlineIcon,
 } from "../components/icons";
-import { useNotifications, usePreferences } from "../components/Providers";
+import { useNotifications, usePreferences, useSession } from "../components/Providers";
 import { DateLine, PageTitle, SectionTitle } from "../components/ui";
-import { CLASS_NAME, SEMESTER, STUDENT_NAME } from "../lib/data";
+import { api } from "../lib/api-client";
+import { CLASS_NAME, SEMESTER } from "../lib/data";
 import type { FontScale, NotifyKey, ThemeMode } from "../lib/preferences";
-import { STUDENT_NRP } from "../lib/profile";
 import { cx } from "../lib/utils";
 
-/* ---------- Komponen lokal ---------- */
 type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
 
 function OptionGroup<T extends string>({
@@ -96,7 +96,6 @@ function ToggleRow({
   );
 }
 
-/* ---------- Pilihan ---------- */
 const THEME_OPTIONS: Option<ThemeMode>[] = [
   { value: "system", label: "Sistem", icon: <MonitorIcon size={22} /> },
   { value: "light", label: "Terang", icon: <SunIcon size={22} /> },
@@ -137,17 +136,25 @@ const NOTIFY_OPTIONS: { key: NotifyKey; title: string; desc: string }[] = [
 /** Halaman Pengaturan */
 export default function PengaturanPage() {
   const router = useRouter();
+  const { user, logout, refresh } = useSession();
   const { prefs, setPref, setNotify, reset } = usePreferences();
   const { unreadCount } = useNotifications();
 
   const [confirmOut, setConfirmOut] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwdError, setPwdError] = useState("");
+  const [pwdBusy, setPwdBusy] = useState(false);
 
   const showToast = (message: string) => {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2600);
+    toastTimer.current = setTimeout(() => setToast(null), 2800);
   };
 
   useEffect(() => {
@@ -165,10 +172,59 @@ export default function PengaturanPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [confirmOut]);
 
+  const handleChangePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setPwdError("");
+    if (!currentPassword || !newPassword) {
+      setPwdError("Semua kolom password wajib diisi.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPwdError("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError("Konfirmasi password baru tidak cocok.");
+      return;
+    }
+    setPwdBusy(true);
+    const res = await api.changePassword(currentPassword, newPassword);
+    setPwdBusy(false);
+    if (!res.ok) {
+      setPwdError(res.error || "Gagal mengganti password");
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    await refresh();
+    showToast("Password berhasil diperbarui");
+  };
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    await logout();
+    router.replace("/login");
+  };
+
   return (
     <AppShell>
       <DateLine />
       <PageTitle icon={<GearIcon size={24} />}>Pengaturan</PageTitle>
+
+      {user?.mustChangePassword && (
+        <div
+          className="card"
+          role="alert"
+          style={{
+            padding: "var(--sp-3) var(--sp-4)",
+            marginBottom: "var(--sp-4)",
+            borderLeft: "4px solid var(--warn)",
+          }}
+        >
+          <strong>Password awal terdeteksi.</strong> Demi keamanan, segera ganti passwordmu pada bagian Keamanan di halaman ini.
+        </div>
+      )}
 
       <div className="prof-grid">
         <div className="prof-col">
@@ -200,7 +256,7 @@ export default function PengaturanPage() {
               />
               <div className="font-preview" aria-live="polite">
                 <strong>Pratinjau</strong>
-                Praktikum Algoritma dan Pemrogramman dimulai pukul 09.00 di ruang SAW - 04.06.
+                Praktikum Algoritma dan Pemrograman dimulai pukul 09.00 di ruang SAW - 04.06.
               </div>
             </div>
           </section>
@@ -255,11 +311,15 @@ export default function PengaturanPage() {
             </SectionTitle>
             <div className="info-row">
               <span className="k">Nama</span>
-              <span className="v">{STUDENT_NAME}</span>
+              <span className="v">{user?.name || "—"}</span>
+            </div>
+            <div className="info-row">
+              <span className="k">Email</span>
+              <span className="v">{user?.email || "—"}</span>
             </div>
             <div className="info-row">
               <span className="k">NRP</span>
-              <span className="v">{STUDENT_NRP}</span>
+              <span className="v">{user?.nrp || "—"}</span>
             </div>
             <div className="info-row">
               <span className="k">Kelas</span>
@@ -279,6 +339,59 @@ export default function PengaturanPage() {
             </div>
           </section>
 
+          {/* Ganti Password */}
+          <section className="card prof-card" aria-labelledby="set-password">
+            <SectionTitle>
+              <LockIcon size={20} />
+              <span id="set-password">Keamanan & Password</span>
+            </SectionTitle>
+            <form onSubmit={handleChangePassword} className="form-grid" noValidate>
+              {pwdError && (
+                <p className="field-error" role="alert">
+                  {pwdError}
+                </p>
+              )}
+              <div className="form-field">
+                <label htmlFor="cur-pwd">Password saat ini</label>
+                <input
+                  id="cur-pwd"
+                  type="password"
+                  className="input"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="new-pwd">Password baru (min. 8 karakter)</label>
+                <input
+                  id="new-pwd"
+                  type="password"
+                  className="input"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="cfm-pwd">Konfirmasi password baru</label>
+                <input
+                  id="cfm-pwd"
+                  type="password"
+                  className="input"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </div>
+              <div className="act-row">
+                <button type="submit" className="btn btn-solid" disabled={pwdBusy}>
+                  {pwdBusy ? "Menyimpan..." : "Simpan password baru"}
+                </button>
+              </div>
+            </form>
+          </section>
+
           {/* Tentang */}
           <section className="card prof-card" aria-labelledby="set-tentang">
             <SectionTitle>
@@ -295,7 +408,7 @@ export default function PengaturanPage() {
             </div>
             <div className="info-row">
               <span className="k">Data</span>
-              <span className="v">Dummy (contoh)</span>
+              <span className="v">Database SQLite (Terhubung)</span>
             </div>
             <div className="act-row" style={{ marginTop: "var(--sp-3)" }}>
               <button
@@ -303,10 +416,10 @@ export default function PengaturanPage() {
                 className="btn btn-outline"
                 onClick={() => {
                   reset();
-                  showToast("Pengaturan dikembalikan ke bawaan");
+                  showToast("Pengaturan tampilan dikembalikan ke bawaan");
                 }}
               >
-                Atur ulang pengaturan
+                Atur ulang tampilan
               </button>
             </div>
           </section>
@@ -332,13 +445,13 @@ export default function PengaturanPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <h3>Keluar dari akun?</h3>
-            <p className="modal-text">Kamu akan diarahkan ke halaman login. Pengaturan tampilanmu tetap tersimpan.</p>
+            <p className="modal-text">Sesi login akan diakhiri dan kamu akan diarahkan ke halaman login.</p>
             <div className="modal-actions">
               <button className="btn btn-outline" onClick={() => setConfirmOut(false)} autoFocus>
                 Batal
               </button>
-              <button className="btn btn-solid" onClick={() => router.push("/login")}>
-                Keluar
+              <button className="btn btn-solid" onClick={handleLogout} disabled={loggingOut}>
+                {loggingOut ? "Keluar..." : "Keluar"}
               </button>
             </div>
           </div>

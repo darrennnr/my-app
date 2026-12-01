@@ -2,89 +2,37 @@
 
 ## Ringkasan
 
-Project asli adalah **frontend Next.js murni** dengan data dummy + localStorage. Telah dilanjutkan menjadi **full-stack** dengan:
+Portal Akademik mahasiswa **full-stack** menggunakan Next.js App Router, Prisma 7, SQLite (`@prisma/adapter-libsql`), autentikasi JWT (`jose`) dalam cookie `httpOnly`, dan Role-Based Access Control (RBAC).
 
-- Backend API (Next.js App Router Route Handlers)
-- Database permanen (Prisma + SQLite)
-- Autentikasi JWT (cookie httpOnly) + password hashing (bcrypt)
-- Role-Based Access Control (RBAC) dengan permission granular
-- Seed data realistis dari data asli
-- Script deployment, backup/restore, Nginx + PM2
+## Fitur Utama
 
-## Fitur yang Dipertahankan
+- **Autentikasi & Keamanan**:
+  - Login dengan Email atau NRP (`/api/auth/login`) dengan proteksi rate limit dan perbandingan password `bcryptjs` yang aman terhadap timing enumeration.
+  - Cookie `portal_session` `httpOnly`, `sameSite: "lax"`, dan `secure` terkonfigurasi via `COOKIE_SECURE`.
+  - Validasi ulang sesi terhadap database (`isActive`, `tokenVersion`, role/permission terbaru).
+  - Fitur ganti password mandiri (`/api/auth/change-password`) di halaman Pengaturan beserta penanda `mustChangePassword`.
+  - Proteksi rute di `proxy.ts` (Next.js 16) dan pengecekan izin (`requirePermission`) di seluruh API route.
+  - Verifikasi Origin pada endpoint mutasi.
+- **Dashboard & Akademik**:
+  - Ringkasan dinamis (jadwal hari ini sesuai hari WIB, tugas mendatang, progres tugas, materi terbaru, ringkasan kas, pengumuman, agenda, dan catatan pribadi tersimpan ke database).
+  - **Jadwal**: tampilan grid mingguan, detail mata kuliah, drag-and-drop dengan deteksi bentrok (khusus pemilik izin `schedule.manage`).
+  - **Tugas**: filter status per pengguna, detail tugas dengan pengumpulan tugas (`/api/tasks/[id]`), pratinjau & unduh lampiran PDF (`/api/tasks/[id]/attachment`).
+  - **Materi**: folder & berkas per mata kuliah tersimpan di database, unggah dan unduh berkas (`/api/materials`).
+  - **Kas**: rekap iuran mingguan dan pengeluaran kelas berbasis database (`/api/kas`), pengelolaan khusus Bendahara/Admin.
+  - **Pengumuman & Notifikasi**: status baca pengumuman per pengguna (`AnnouncementRead`), pin/buat/hapus pengumuman, serta notifikasi per pengguna dengan preferensi kategori tersinkronisasi (`/api/preferences`).
+  - **Profil & Kartu Mahasiswa**: edit profil + foto tersimpan di database, daftar mahasiswa sekelas (roster), dan halaman `/profil/kartu` siap cetak.
+  - **Kelola Data (`/kelola`)**: CRUD jadwal, tugas, folder materi, akun pengguna, dan agenda dengan modal terstruktur sesuai hak akses.
 
-- Desain UI/UX, tema light/dark, ikon, AppShell, navigasi
-- Dashboard, Jadwal, Tugas, Materi, Kas, Pengumuman, Notifikasi, Profil, Pengaturan, Kelola
-- Preferensi pengguna (theme)
+## Struktur Project
 
-## Fitur yang Ditambahkan / Diperbaiki
-
-| Area | Status |
-|------|--------|
-| Auth login/logout/session | ✅ Backend + UI login diubah ke API |
-| Password hashing | ✅ bcrypt |
-| Role: Admin, Ketua Kelas, Sekretaris, Bendahara, PJ MK, Koord Piket, Mahasiswa | ✅ |
-| Permission granular + validasi di API | ✅ |
-| CRUD Tasks + notifikasi otomatis | ✅ API |
-| CRUD Schedule | ✅ API |
-| Kas (setting, payment, expense) | ✅ API |
-| Pengumuman + notifikasi | ✅ API |
-| Manajemen user (admin) | ✅ API |
-| Notifikasi per user | ✅ API |
-| Absensi model + relasi | ✅ Schema (API CRUD bisa dilanjutkan) |
-| Piket model + seed | ✅ Schema + seed |
-| Agenda model | ✅ Schema |
-| Mata kuliah (Course) + PJ | ✅ Schema + seed |
-| Relasi data (task↔course, notif↔deadline, kas↔saldo) | ✅ |
-| Backup / restore DB | ✅ Script |
-| .env.example, ecosystem PM2, DEPLOY.md | ✅ |
-
-## Yang Belum Sempurna (keterbatasan lingkungan)
-
-Lingkungan build memiliki **RAM terbatas (~1.2 GB)**, sehingga `npm install` + `next build` + `prisma generate` tidak dapat diselesaikan penuh di sini. Oleh karena itu:
-
-1. **Frontend pages** (dashboard, jadwal, tugas, kas, dll.) masih sebagian besar memakai store localStorage asli. Mereka sudah kompatibel secara visual. Migrasi penuh ke `api-client` + SWR/fetch dapat dilanjutkan dengan mudah karena API sudah siap.
-2. Halaman baru Absensi / Piket / Manajemen User admin UI belum dibuat (model + API users sudah ada).
-3. Pengujian end-to-end penuh (login semua role, CRUD, persistensi) belum dijalankan di environment ini karena dependency belum ter-install lengkap.
-
-**Di VPS dengan resource normal**, setelah `npm install && npx prisma db push && npm run db:seed && npm run build`, aplikasi dapat dijalankan dan diuji.
-
-## Cara Melanjutkan Migrasi Frontend (opsional)
-
-1. Ganti `useTasks()` / `useSchedule()` dll. dengan fetch ke `/api/tasks`, `/api/schedule`.
-2. Atau buat store baru yang hydrate dari API lalu cache di memory.
-3. Tambah halaman `/admin/users` yang memanggil `/api/users`.
-4. Tambah halaman `/absensi` dan `/piket` sesuai model Prisma.
-
-## Keamanan
-
-- Tidak ada password default lemah yang hard-coded di source.
-- Admin password diambil dari `ADMIN_PASSWORD` saat seed.
-- Mahasiswa password awal = NRP (harus diganti).
-- SESSION_SECRET wajib diganti di production.
-- Cookie httpOnly + SameSite=Lax.
-
-## Struktur Baru
-
+```text
+proxy.ts                    # Proteksi rute & redirect autentikasi (Next.js 16)
+prisma/schema.prisma        # Skema Prisma 7 (SQLite)
+prisma/seed.ts              # Seed idempoten & deterministik
+app/lib/server/             # db (PrismaLibSql), auth, api helpers
+app/lib/dates.ts            # Helper zona waktu WIB (Asia/Jakarta)
+app/lib/api-client.ts       # Klien HTTP terketik untuk frontend
+app/api/                    # Route Handlers (auth, profile, preferences, tasks, schedule, materials, kas, announcements, notifications, agenda, users, courses)
+scripts/backup-db.sh        # Backup SQLite aman (sqlite3 .backup)
+scripts/restore-db.sh       # Restore SQLite dengan snapshot pra-restore
 ```
-prisma/schema.prisma   # model lengkap
-prisma/seed.ts
-app/lib/server/        # db, auth, api helpers
-app/api/auth/...
-app/api/tasks/...
-app/api/schedule/...
-app/api/kas/...
-app/api/announcements/...
-app/api/users/...
-app/api/notifications/...
-app/lib/api-client.ts
-scripts/backup-db.sh
-scripts/restore-db.sh
-ecosystem.config.cjs
-DEPLOY.md
-.env.example
-```
-
-## Akun Seed
-
-Lihat DEPLOY.md.

@@ -1,10 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { EyeIcon, EyeOffIcon, LockIcon, MoonIcon, SunIcon, UserOutlineIcon } from "../components/icons";
-import { usePreferences } from "../components/Providers";
+import { usePreferences, useSession } from "../components/Providers";
 import { BrandMark } from "../components/ui";
+import { api } from "../lib/api-client";
+import { color } from "../lib/theme";
 import { pad2 } from "../lib/utils";
 
 const formatClock = (date: Date) =>
@@ -14,7 +16,13 @@ const formatClock = (date: Date) =>
 export default function LoginPage() {
   const router = useRouter();
   const { resolvedTheme, toggleTheme } = usePreferences();
+  const { refresh } = useSession();
+
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState("--.--.--");
   const isDark = resolvedTheme === "dark";
 
@@ -24,6 +32,31 @@ export default function LoginPage() {
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const idTrim = identifier.trim();
+    if (!idTrim || !password) {
+      setError("Email / NRP dan password wajib diisi.");
+      return;
+    }
+
+    setBusy(true);
+    const res = await api.login(idTrim, password);
+    if (!res.ok) {
+      setError(res.error || "Gagal masuk. Periksa kembali akunmu.");
+      setBusy(false);
+      return;
+    }
+
+    await refresh();
+    if (res.data.user.mustChangePassword) {
+      router.replace("/pengaturan?ganti-password=1");
+    } else {
+      router.replace("/dashboard");
+    }
+  };
 
   return (
     <div className="login">
@@ -51,16 +84,34 @@ export default function LoginPage() {
         <BrandMark />
         <div className="divider" />
 
-        <form
-          className="login-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            router.push("/dashboard");
-          }}
-        >
+        <form className="login-form" onSubmit={handleSubmit} noValidate>
+          {error && (
+            <div
+              role="alert"
+              style={{
+                padding: "10px 14px",
+                borderRadius: "var(--r-sm)",
+                background: color("bad-soft"),
+                color: color("bad-ink"),
+                fontSize: "var(--fs-sm)",
+                fontWeight: 500,
+              }}
+            >
+              {error}
+            </div>
+          )}
+
           <label className="field">
             <UserOutlineIcon size={32} />
-            <input type="text" placeholder="Username" autoComplete="username" aria-label="Username" />
+            <input
+              type="text"
+              placeholder="Email / NRP"
+              autoComplete="username"
+              aria-label="Email atau NRP"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              disabled={busy}
+            />
           </label>
           <label className="field">
             <LockIcon size={32} />
@@ -69,6 +120,9 @@ export default function LoginPage() {
               placeholder="Password"
               autoComplete="current-password"
               aria-label="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
             />
             <button
               type="button"
@@ -78,8 +132,8 @@ export default function LoginPage() {
               {showPassword ? <EyeOffIcon size={28} /> : <EyeIcon size={28} />}
             </button>
           </label>
-          <button type="submit" className="btn btn-solid btn-lg">
-            Masuk
+          <button type="submit" className="btn btn-solid btn-lg" disabled={busy}>
+            {busy ? "Memproses..." : "Masuk"}
           </button>
         </form>
       </div>

@@ -1,12 +1,30 @@
+"use client";
+
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { DATE_LINE, type CategoryTone, type TaskStatus } from "../lib/data";
+import { useSyncExternalStore, type ReactNode } from "react";
+import type { CategoryTone, TaskStatus } from "../lib/data";
+import { formatDateLineWib } from "../lib/dates";
 import { cx, formatNumber } from "../lib/utils";
 import { BrandBlob, CapIcon, ChevronRightIcon } from "./icons";
 
-/** Baris tanggal di atas judul halaman */
-export function DateLine() {
-  return <p className="date-line">{DATE_LINE}</p>;
+const noopSubscribe = () => () => {};
+const useClientMounted = () =>
+  useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false
+  );
+
+/** Baris tanggal WIB dinamis di atas judul halaman */
+export function DateLine({ week }: { week?: number }) {
+  const mounted = useClientMounted();
+  const label = mounted ? formatDateLineWib(new Date(), week) : "";
+
+  return (
+    <p className="date-line" suppressHydrationWarning>
+      {label || "\u00A0"}
+    </p>
+  );
 }
 
 /** Judul halaman dengan ikon aksen */

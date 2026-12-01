@@ -1,16 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import AppShell from "../components/AppShell";
 import { BookIcon, CalendarIcon, ClockIcon, PinIcon } from "../components/icons";
+import { useSession } from "../components/Providers";
 import { Chip, DateLine, PageTitle, SectionTitle } from "../components/ui";
-import { AGENDA } from "../lib/data";
-import { DAYS, MAX_END, START_HOUR, formatRange, type ScheduleEvent as ClassEvent } from "../lib/schedule";
-import { patchItem, useSchedule } from "../lib/store";
+import { api, type AgendaDto } from "../lib/api-client";
+import { formatIndoFullDateTimeWib } from "../lib/dates";
+import {
+  DAYS,
+  MAX_END,
+  START_HOUR,
+  formatDbTime,
+  formatRange,
+  mapScheduleDto,
+  type ScheduleEvent as ClassEvent,
+} from "../lib/schedule";
 import { cx, pad2 } from "../lib/utils";
 
-/* ---------- Tipe ---------- */
 type DragData = {
   id: string;
   event: ClassEvent;
@@ -35,7 +43,6 @@ type DragPreview = {
   colWidth: number;
 };
 
-/* ---------- Konstanta tata letak ---------- */
 const HOURS = Array.from({ length: MAX_END - START_HOUR + 1 }, (_, i) => START_HOUR + i);
 
 const HOUR_HEIGHT = 64;
@@ -48,31 +55,90 @@ const snapToFiveMinutes = (t: number) => Math.round(t * 12) / 12;
 
 /** Halaman 4: Jadwal minggu ini */
 export default function JadwalPage() {
-  const events = useSchedule();
+  const { hasPermission } = useSession();
+  const canEdit = hasPermission("schedule.manage");
+
+  const [events, setEvents] = useState<ClassEvent[]>([]);
+  const [agendas, setAgendas] = useState<AgendaDto[]>([]);
   const [selected, setSelected] = useState<ClassEvent | null>(null);
   const [drag, setDrag] = useState<DragPreview | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const dragRef = useRef<DragData | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([api.schedule.list(), api.agenda.list()]).then(([sRes, aRes]) => {
+      if (!active) return;
+      if (sRes.ok) setEvents(sRes.data.map(mapScheduleDto));
+      if (aRes.ok) setAgendas(aRes.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cleanupRef.current?.();
+      cleanupRef.current = null;
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
 
   const endDragListeners = () => {
     cleanupRef.current?.();
     cleanupRef.current = null;
   };
 
-  useEffect(() => {
-    return () => {
-      cleanupRef.current?.();
-      cleanupRef.current = null;
-    };
-  }, []);
+  const commitMove = async (id: string, day: number, start: number, end: number) => {
+    const clash = events.find(
+      (o) => o.id !== id && o.day === day && start < o.end - 1e-6 && end > o.start + 1e-6
+    );
+    if (clash) {
+      showToast(`Bentrok dengan ${clash.name} (${formatRange(clash.start, clash.end)})`);
+      return;
+    }
+
+    const prevEvents = events;
+    setEvents((cur) => cur.map((e) => (e.id === id ? { ...e, day, start, end } : e)));
+
+    const res = await api.schedule.update(id, {
+      dayOfWeek: day + 1,
+      startTime: formatDbTime(start),
+      endTime: formatDbTime(end),
+    });
+
+    if (!res.ok) {
+      setEvents(prevEvents);
+      showToast(res.error || "Gagal memindahkan jadwal");
+    } else {
+      showToast("Jadwal diperbarui");
+    }
+  };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>, event: ClassEvent) => {
+    if (!canEdit) return;
     if (dragRef.current) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-
-    e.preventDefault();
 
     const rect = bodyRef.current?.getBoundingClientRect();
     const colWidth = rect ? (rect.width - TIME_COL) / DAYS.length : 0;
@@ -143,8 +209,7 @@ export default function JadwalPage() {
       endDragListeners();
 
       if (cur.moved) {
-        const { id, day, start, end } = cur;
-        patchItem("schedule", id, { day, start, end });
+        void commitMove(cur.id, cur.day, cur.start, cur.end);
       } else {
         setSelected(cur.event);
       }
@@ -180,7 +245,9 @@ export default function JadwalPage() {
 
       <div className="page-bar">
         <PageTitle icon={<CalendarIcon size={24} />}>Jadwal minggu ini</PageTitle>
-        <span className="hint">Klik untuk detail, drag untuk memindahkan</span>
+        <span className="hint">
+          {canEdit ? "Klik untuk detail, drag untuk memindahkan" : "Klik untuk melihat detail mata kuliah"}
+        </span>
       </div>
 
       <div className="card tt-wrap">
@@ -234,8 +301,12 @@ export default function JadwalPage() {
                           top: TOP_OFFSET + (e.start - START_HOUR) * HOUR_HEIGHT,
                           height: (e.end - e.start) * HOUR_HEIGHT,
                           transform: dragging ? `translate(${dx}px, ${dy}px)` : undefined,
+                          cursor: canEdit ? "grab" : "pointer",
                         }}
                         onPointerDown={(evt) => handlePointerDown(evt, e)}
+                        onClick={() => {
+                          if (!canEdit) setSelected(e);
+                        }}
                         onKeyDown={(evt) => {
                           if (evt.key === "Enter" || evt.key === " ") {
                             evt.preventDefault();
@@ -251,7 +322,7 @@ export default function JadwalPage() {
                         </div>
                         {e.task && (
                           <div className="tug">
-                            <span>1 Tugas</span>
+                            <span>{e.taskCount || 1} Tugas</span>
                             <i className={cx("dot", e.task)} />
                           </div>
                         )}
@@ -265,7 +336,8 @@ export default function JadwalPage() {
       </div>
 
       <SectionTitle>Agenda lainnya</SectionTitle>
-      {AGENDA.map((a) => (
+      {agendas.length === 0 && <p className="empty">Belum ada agenda tambahan</p>}
+      {agendas.map((a) => (
         <div key={a.id} className="card agenda-card">
           <div className="meta-row title">
             <BookIcon size={16} />
@@ -273,35 +345,56 @@ export default function JadwalPage() {
           </div>
           <div className="meta-row">
             <ClockIcon size={16} />
-            {a.when}
+            {formatIndoFullDateTimeWib(a.startAt)}
           </div>
           <div className="meta-row">
             <PinIcon size={16} />
-            {a.place}
+            {a.location || "Lokasi belum ditentukan"}
           </div>
         </div>
       ))}
 
       {selected && (
         <div className="modal-bg" onClick={() => setSelected(null)}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label={selected.name} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={selected.name}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3>{selected.name}</h3>
             <div className="meta-row">
               <ClockIcon size={20} />
-              {formatRange(selected.start, selected.end)}
+              {DAYS[selected.day]} · {formatRange(selected.start, selected.end)}
             </div>
             <div className="meta-row">
               <PinIcon size={20} />
               {selected.room}
             </div>
+            {selected.lecturer !== "—" && (
+              <div className="meta-row">
+                <BookIcon size={20} />
+                {selected.lecturer}
+              </div>
+            )}
             <div className="meta-row">
               <Chip>{selected.mode}</Chip>
-              {selected.task && <Chip>1 Tugas</Chip>}
+              {selected.task && <Chip>{selected.taskCount || 1} Tugas</Chip>}
             </div>
-            <button className="btn btn-solid btn-block" onClick={() => setSelected(null)}>
+            <button className="btn btn-solid btn-block" onClick={() => setSelected(null)} autoFocus>
               Tutup
             </button>
           </div>
+        </div>
+      )}
+
+      <div className="sr-only" aria-live="polite">
+        {toast}
+      </div>
+      {toast && (
+        <div className="toast" aria-hidden>
+          {toast}
         </div>
       )}
     </AppShell>

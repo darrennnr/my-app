@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AppShell from "../components/AppShell";
 import {
   ChevronDownIcon,
@@ -10,20 +10,21 @@ import {
   PlusIcon,
   PushPinIcon,
   SearchIcon,
+  TrashIcon,
   UserOutlineIcon,
 } from "../components/icons";
+import { useSession } from "../components/Providers";
 import { Chip, DateLine, PageTitle, Pill, StatCard, StatGrid } from "../components/ui";
 import {
-  ANNOUNCEMENTS,
   CAT_COLOR,
   CATEGORIES,
-  ME,
-  TODAY_DAY,
-  relativeDay,
+  mapAnnouncementDto,
   sortNewest,
   type Announcement,
   type Category,
 } from "../lib/announcements";
+import { api } from "../lib/api-client";
+import { relativeDayWib } from "../lib/dates";
 import { cx, pad2 } from "../lib/utils";
 
 const TABS = [
@@ -34,20 +35,35 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]["key"];
 
-type AnnouncementForm = { title: string; body: string; cat: Category; important: boolean };
+type AnnouncementForm = {
+  title: string;
+  body: string;
+  cat: Category;
+  important: boolean;
+  whenText: string;
+  place: string;
+};
 
-const EMPTY_FORM: AnnouncementForm = { title: "", body: "", cat: "Umum", important: false };
+const EMPTY_FORM: AnnouncementForm = {
+  title: "",
+  body: "",
+  cat: "Umum",
+  important: false,
+  whenText: "",
+  place: "",
+};
 
 type AnnCardProps = {
   item: Announcement;
   open: boolean;
+  canManage: boolean;
   onToggle: () => void;
   onPin: () => void;
   onUnread: () => void;
+  onDelete: () => void;
 };
 
-/* ---------- Kartu pengumuman ---------- */
-function AnnCard({ item, open, onToggle, onPin, onUnread }: AnnCardProps) {
+function AnnCard({ item, open, canManage, onToggle, onPin, onUnread, onDelete }: AnnCardProps) {
   const tone = CAT_COLOR[item.cat];
 
   return (
@@ -73,7 +89,7 @@ function AnnCard({ item, open, onToggle, onPin, onUnread }: AnnCardProps) {
             {item.pinned && <PushPinIcon size={16} aria-label="Disematkan" />}
             <span className="with-ico muted">
               <ClockIcon size={16} />
-              {relativeDay(item.day)}
+              {relativeDayWib(item.publishedAt)}
             </span>
           </span>
         </span>
@@ -102,12 +118,20 @@ function AnnCard({ item, open, onToggle, onPin, onUnread }: AnnCardProps) {
             )}
           </div>
           <div className="ann-actions">
-            <button className="btn btn-outline" onClick={onPin}>
-              {item.pinned ? "Lepas sematan" : "Sematkan"}
-            </button>
-            <button className="btn btn-outline" onClick={onUnread}>
+            {canManage && (
+              <button type="button" className="btn btn-outline" onClick={onPin}>
+                {item.pinned ? "Lepas sematan" : "Sematkan"}
+              </button>
+            )}
+            <button type="button" className="btn btn-outline" onClick={onUnread}>
               Tandai belum dibaca
             </button>
+            {canManage && (
+              <button type="button" className="btn btn-outline" onClick={onDelete}>
+                <TrashIcon size={16} />
+                Hapus
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -117,48 +141,99 @@ function AnnCard({ item, open, onToggle, onPin, onUnread }: AnnCardProps) {
 
 /** Halaman 7: Pengumuman */
 export default function PengumumanPage() {
-  const [items, setItems] = useState<Announcement[]>(ANNOUNCEMENTS);
+  const { hasPermission } = useSession();
+  const canManage = hasPermission("announcement.manage");
+
+  const [items, setItems] = useState<Announcement[]>([]);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<TabKey>("all");
   const [category, setCategory] = useState<Category | "all">("all");
   const [query, setQuery] = useState("");
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<AnnouncementForm>(EMPTY_FORM);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const patch = (id: number, changes: Partial<Announcement>) =>
+  const loadAnnouncements = useCallback(async () => {
+    const res = await api.announcements.list();
+    if (res.ok) setItems(res.data.map(mapAnnouncementDto));
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadAnnouncements();
+  }, [loadAnnouncements]);
+
+  useEffect(() => {
+    if (!showForm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowForm(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showForm]);
+
+  const patchLocal = (id: string, changes: Partial<Announcement>) =>
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...changes } : item)));
 
   const toggleOpen = (item: Announcement) => {
     const nextId = openId === item.id ? null : item.id;
     setOpenId(nextId);
-    if (nextId !== null && !item.read) patch(item.id, { read: true });
+    if (nextId !== null && !item.read) {
+      patchLocal(item.id, { read: true });
+      void api.announcements.patch({ id: item.id, read: true });
+    }
   };
 
-  const submit = () => {
+  const handleTogglePin = async (item: Announcement) => {
+    const nextPin = !item.pinned;
+    patchLocal(item.id, { pinned: nextPin });
+    const res = await api.announcements.patch({ id: item.id, isPinned: nextPin });
+    if (!res.ok) patchLocal(item.id, { pinned: item.pinned });
+  };
+
+  const handleUnread = (item: Announcement) => {
+    patchLocal(item.id, { read: false });
+    setOpenId(null);
+    void api.announcements.patch({ id: item.id, read: false });
+  };
+
+  const handleDelete = async (id: string) => {
+    const res = await api.announcements.remove(id);
+    if (res.ok) {
+      setItems((prev) => prev.filter((x) => x.id !== id));
+      if (openId === id) setOpenId(null);
+    }
+  };
+
+  const submit = async () => {
     if (!form.title.trim()) return;
-    const id = Math.max(...items.map((x) => x.id)) + 1;
-    setItems((prev) => [
-      {
-        id,
-        title: form.title.trim(),
-        body: form.body.trim() || "Tidak ada keterangan tambahan.",
-        cat: form.cat,
-        author: ME,
-        day: TODAY_DAY,
-        pinned: false,
-        read: true,
-        important: form.important,
-      },
-      ...prev,
-    ]);
+    setBusy(true);
+    setError("");
+    const res = await api.announcements.create({
+      title: form.title.trim(),
+      body: form.body.trim() || "Tidak ada keterangan tambahan.",
+      category: form.cat,
+      priority: form.important ? "high" : "normal",
+      isPinned: false,
+      whenText: form.whenText.trim() || null,
+      place: form.place.trim() || null,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error || "Gagal menerbitkan pengumuman");
+      return;
+    }
+    const created = mapAnnouncementDto(res.data);
+    setItems((prev) => [created, ...prev]);
     setForm(EMPTY_FORM);
     setShowForm(false);
     setTab("all");
     setCategory("all");
-    setOpenId(id);
+    setOpenId(created.id);
   };
 
-  /* ---------- Filter & urutan ---------- */
   const term = query.trim().toLowerCase();
   const filtered = items
     .filter((a) => (tab === "unread" ? !a.read : tab === "pinned" ? a.pinned : true))
@@ -177,12 +252,11 @@ export default function PengumumanPage() {
       key={item.id}
       item={item}
       open={openId === item.id}
+      canManage={canManage}
       onToggle={() => toggleOpen(item)}
-      onPin={() => patch(item.id, { pinned: !item.pinned })}
-      onUnread={() => {
-        patch(item.id, { read: false });
-        setOpenId(null);
-      }}
+      onPin={() => void handleTogglePin(item)}
+      onUnread={() => handleUnread(item)}
+      onDelete={() => void handleDelete(item.id)}
     />
   );
 
@@ -192,10 +266,12 @@ export default function PengumumanPage() {
 
       <div className="page-bar">
         <PageTitle icon={<MegaphoneIcon size={24} />}>Pengumuman</PageTitle>
-        <button className="btn btn-solid btn-add" onClick={() => setShowForm(true)}>
-          <PlusIcon size={18} />
-          <span>Buat</span>
-        </button>
+        {canManage && (
+          <button type="button" className="btn btn-solid btn-add" onClick={() => setShowForm(true)}>
+            <PlusIcon size={18} />
+            <span>Buat</span>
+          </button>
+        )}
       </div>
 
       {/* Ringkasan */}
@@ -235,26 +311,31 @@ export default function PengumumanPage() {
         ))}
       </div>
 
-      {/* Daftar */}
-      {pinned.length > 0 && (
+      {loading ? (
+        <p className="empty">Memuat pengumuman...</p>
+      ) : (
         <>
-          <div className="group-head">
-            <span>Disematkan</span>
-            <span className="count">{pinned.length} Pengumuman</span>
-          </div>
-          <div className="ann-grid">{pinned.map(renderCard)}</div>
+          {pinned.length > 0 && (
+            <>
+              <div className="group-head">
+                <span>Disematkan</span>
+                <span className="count">{pinned.length} Pengumuman</span>
+              </div>
+              <div className="ann-grid">{pinned.map(renderCard)}</div>
+            </>
+          )}
+          {others.length > 0 && (
+            <>
+              <div className="group-head">
+                <span>Terbaru</span>
+                <span className="count">{others.length} Pengumuman</span>
+              </div>
+              <div className="ann-grid">{others.map(renderCard)}</div>
+            </>
+          )}
+          {filtered.length === 0 && <p className="empty">Tidak ada pengumuman yang cocok</p>}
         </>
       )}
-      {others.length > 0 && (
-        <>
-          <div className="group-head">
-            <span>Terbaru</span>
-            <span className="count">{others.length} Pengumuman</span>
-          </div>
-          <div className="ann-grid">{others.map(renderCard)}</div>
-        </>
-      )}
-      {filtered.length === 0 && <p className="empty">Tidak ada pengumuman yang cocok</p>}
 
       {/* Form buat pengumuman */}
       {showForm && (
@@ -267,6 +348,7 @@ export default function PengumumanPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <h3>Buat pengumuman</h3>
+            {error && <p className="field-error" role="alert">{error}</p>}
             <input
               className="ann-input"
               placeholder="Judul pengumuman"
@@ -294,6 +376,20 @@ export default function PengumumanPage() {
               onChange={(e) => setForm({ ...form, body: e.target.value })}
               aria-label="Isi pengumuman"
             />
+            <input
+              className="ann-input"
+              placeholder="Waktu pelaksanaan (opsional)"
+              value={form.whenText}
+              onChange={(e) => setForm({ ...form, whenText: e.target.value })}
+              aria-label="Waktu pelaksanaan"
+            />
+            <input
+              className="ann-input"
+              placeholder="Lokasi (opsional)"
+              value={form.place}
+              onChange={(e) => setForm({ ...form, place: e.target.value })}
+              aria-label="Lokasi"
+            />
             <label className="ann-check">
               <input
                 type="checkbox"
@@ -303,11 +399,16 @@ export default function PengumumanPage() {
               Tandai sebagai penting
             </label>
             <div className="modal-actions">
-              <button className="btn btn-outline" onClick={() => setShowForm(false)}>
+              <button type="button" className="btn btn-outline" onClick={() => setShowForm(false)}>
                 Batal
               </button>
-              <button className="btn btn-solid" onClick={submit} disabled={!form.title.trim()}>
-                Terbitkan
+              <button
+                type="button"
+                className="btn btn-solid"
+                onClick={submit}
+                disabled={busy || !form.title.trim()}
+              >
+                {busy ? "Menerbitkan..." : "Terbitkan"}
               </button>
             </div>
           </div>

@@ -8,32 +8,46 @@ datasource db {
 }
 
 model User {
-  id            String   @id @default(cuid())
-  email         String   @unique
-  passwordHash  String
-  name          String
-  nrp           String?  @unique
-  nickname      String?
-  avatarUrl     String?
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  passwordHash       String
+  name               String
+  nrp                String?  @unique
+  nickname           String?
+  avatarUrl          String?
+  phone              String?
+  address            String?
+  hobby              String?
+  organization       String?
+  languages          String?
+  social             String?
+  studyProgram       String?
+  faculty            String?
+  batch              String?
+  advisor            String?
+  isActive           Boolean  @default(true)
+  mustChangePassword Boolean  @default(false)
+  tokenVersion       Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  roles         UserRole[]
-  tasksCreated  Task[]           @relation("TaskCreator")
-  taskStatuses  TaskStatus[]
-  announcements Announcement[]
-  notifications Notification[]
-  attendances   Attendance[]
-  picketDuties  PicketDuty[]
-  kasPayments   KasPayment[]
-  materials     Material[]
-  preferences   UserPreference?
+  roles             UserRole[]
+  tasksCreated      Task[]             @relation("TaskCreator")
+  taskStatuses      TaskStatus[]
+  announcements     Announcement[]
+  announcementReads AnnouncementRead[]
+  notifications     Notification[]
+  attendances       Attendance[]
+  picketDuties      PicketDuty[]
+  kasPayments       KasPayment[]
+  materials         Material[]
+  coursePJs         CoursePJ[]
+  preferences       UserPreference?
 }
 
 model Role {
-  id          String     @id @default(cuid())
-  name        String     @unique // ADMIN, KETUA_KELAS, SEKRETARIS, BENDAHARA, PJ_MK, KOORD_PIKET, MAHASISWA
+  id          String           @id @default(cuid())
+  name        String           @unique // ADMIN, KETUA_KELAS, SEKRETARIS, BENDAHARA, PJ_MK, KOORD_PIKET, MAHASISWA
   description String?
   users       UserRole[]
   permissions RolePermission[]
@@ -65,110 +79,154 @@ model RolePermission {
 }
 
 model Course {
-  id          String   @id @default(cuid())
-  code        String   @unique
-  name        String
-  lecturer    String?
-  sks         Int      @default(3)
-  semester    Int      @default(1)
-  color       String?  // tone: blue, peach, etc
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  lecturer  String?
+  sks       Int      @default(3)
+  semester  Int      @default(1)
+  color     String? // tone: blue, peach, pink, green
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  schedules   Schedule[]
-  tasks       Task[]
-  materials   Material[]
-  attendances Attendance[]
-  pjUsers     CoursePJ[]
+  schedules       Schedule[]
+  tasks           Task[]
+  materialFolders MaterialFolder[]
+  materials       Material[]
+  attendances     Attendance[]
+  pjUsers         CoursePJ[]
 }
 
 model CoursePJ {
   courseId String
   userId   String
   course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  // user relation omitted for simplicity; store userId
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([courseId, userId])
 }
 
 model Schedule {
-  id          String   @id @default(cuid())
-  courseId    String?
-  course      Course?  @relation(fields: [courseId], references: [id])
-  title       String
-  dayOfWeek   Int      // 0=Minggu ... 6=Sabtu
-  startTime   String   // "08:00"
-  endTime     String   // "09:40"
-  room        String?
-  lecturer    String?
-  type        String   @default("kuliah") // kuliah, praktikum, rapat, agenda
-  notes       String?
-  color       String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(cuid())
+  courseId  String?
+  course    Course?  @relation(fields: [courseId], references: [id])
+  title     String
+  dayOfWeek Int // 0=Minggu, 1=Senin ... 5=Jumat, 6=Sabtu
+  startTime String // "08:00"
+  endTime   String // "09:40"
+  room      String?
+  lecturer  String?
+  mode      String   @default("Luring") // Luring, Daring
+  type      String   @default("kuliah") // kuliah, praktikum, rapat, agenda
+  notes     String?
+  color     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([dayOfWeek, isActive])
 }
 
 model Task {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   courseId    String?
-  course      Course?  @relation(fields: [courseId], references: [id])
+  course      Course?   @relation(fields: [courseId], references: [id])
   title       String
   description String?
   dosen       String?
   openedAt    DateTime?
   dueAt       DateTime
   fileName    String?
-  status      String   @default("open") // open, closed
+  status      String    @default("open") // open, closed
   createdById String?
-  createdBy   User?    @relation("TaskCreator", fields: [createdById], references: [id])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdBy   User?     @relation("TaskCreator", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  statuses    TaskStatus[]
+  statuses TaskStatus[]
+
+  @@index([dueAt])
 }
 
 model TaskStatus {
-  id        String   @id @default(cuid())
-  taskId    String
-  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status    String   @default("pending") // pending, done, late
+  id          String    @id @default(cuid())
+  taskId      String
+  task        Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      String    @default("pending") // pending, done, late
   submittedAt DateTime?
-  note      String?
+  fileName    String?
+  fileUrl     String?
+  note        String?
 
   @@unique([taskId, userId])
 }
 
+model MaterialFolder {
+  id        String     @id @default(cuid())
+  courseId  String?
+  course    Course?    @relation(fields: [courseId], references: [id])
+  title     String     @unique
+  dosen     String
+  semester  String     @default("Semester 1")
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  materials Material[]
+}
+
 model Material {
-  id          String   @id @default(cuid())
-  courseId    String?
-  course      Course?  @relation(fields: [courseId], references: [id])
-  title       String
-  description String?
-  fileName    String?
-  fileUrl     String?
-  category    String?
+  id           String          @id @default(cuid())
+  folderId     String?
+  folder       MaterialFolder? @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  courseId     String?
+  course       Course?         @relation(fields: [courseId], references: [id])
+  title        String
+  description  String?
+  fileName     String?
+  fileUrl      String?
+  fileKind     String          @default("doc") // folder, pdf, doc, img, zip
+  fileSize     String?
+  fileContent  String?
+  category     String?
   uploadedById String?
-  uploadedBy  User?    @relation(fields: [uploadedById], references: [id])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  uploadedBy   User?           @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([folderId])
 }
 
 model Announcement {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   title       String
   body        String
-  priority    String   @default("normal") // low, normal, high
-  isPinned    Boolean  @default(false)
+  category    String    @default("Umum") // Akademik, Kegiatan, Kas, Umum
+  priority    String    @default("normal") // low, normal, high
+  isPinned    Boolean   @default(false)
+  whenText    String?
+  place       String?
   createdById String?
-  createdBy   User?    @relation(fields: [createdById], references: [id])
-  publishedAt DateTime @default(now())
+  createdBy   User?     @relation(fields: [createdById], references: [id])
+  publishedAt DateTime  @default(now())
   expiresAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  reads AnnouncementRead[]
+
+  @@index([isPinned, publishedAt])
+}
+
+model AnnouncementRead {
+  announcementId String
+  userId         String
+  readAt         DateTime     @default(now())
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
 }
 
 model Notification {
@@ -177,85 +235,88 @@ model Notification {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   title       String
   body        String?
-  type        String   // task_deadline, schedule_change, announcement, kas, piket, system
+  type        String // tugas, jadwal, kas, pengumuman, materi, sistem
   link        String?
   isRead      Boolean  @default(false)
-  meta        String?  // JSON
+  isImportant Boolean  @default(false)
+  meta        String? // JSON
   createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model Attendance {
-  id          String   @id @default(cuid())
-  courseId    String?
-  course      Course?  @relation(fields: [courseId], references: [id])
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date        DateTime
-  status      String   // present, absent, late, excused
-  note        String?
-  recordedBy  String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  courseId   String?
+  course     Course?  @relation(fields: [courseId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date       DateTime
+  status     String // present, absent, late, excused
+  note       String?
+  recordedBy String?
+  createdAt  DateTime @default(now())
 
-  @@unique([courseId, userId, date])
+  @@index([userId, date])
 }
 
 model PicketDuty {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date        DateTime
-  shift       String?  // pagi, siang
-  area        String?  // kelas, lab
-  status      String   @default("scheduled") // scheduled, done, skipped
-  note        String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime
+  shift     String? // pagi, siang
+  area      String? // kelas, lab
+  status    String   @default("scheduled") // scheduled, done, skipped
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model KasSetting {
-  id          Int      @id @default(1)
-  weeklyFee   Int      @default(10000)
-  initialBalance Int   @default(0)
-  currentWeek Int      @default(1)
-  totalWeeks  Int      @default(16)
-  updatedAt   DateTime @updatedAt
+  id             Int      @id @default(1)
+  weeklyFee      Int      @default(5000)
+  initialBalance Int      @default(50000)
+  currentWeek    Int      @default(3)
+  totalWeeks     Int      @default(8)
+  updatedAt      DateTime @updatedAt
 }
 
 model KasPayment {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  week        Int
-  amount      Int
-  paidAt      DateTime @default(now())
-  note        String?
-  recordedBy  String?
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  week       Int
+  amount     Int
+  paidAt     DateTime @default(now())
+  note       String?
+  recordedBy String?
 
   @@unique([userId, week])
 }
 
 model KasExpense {
-  id          String   @id @default(cuid())
-  date        DateTime
-  note        String
-  category    String
-  amount      Int
-  tone        String?
-  recordedBy  String?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  date       DateTime
+  note       String
+  category   String
+  amount     Int
+  tone       String?
+  recordedBy String?
+  createdAt  DateTime @default(now())
 }
 
 model Agenda {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   title       String
   description String?
   startAt     DateTime
   endAt       DateTime?
   location    String?
-  type        String   @default("kegiatan") // rapat, praktikum, kegiatan, kuliah
-  isAllDay    Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  type        String    @default("kegiatan") // rapat, praktikum, kegiatan, kuliah
+  isAllDay    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }
 
 model UserPreference {
@@ -266,14 +327,16 @@ model UserPreference {
   notifyTask  Boolean  @default(true)
   notifyKas   Boolean  @default(true)
   notifySched Boolean  @default(true)
-  data        String?  // JSON extra
+  data        String? // JSON extra (fontScale, a11y, notify pengumuman/materi, dashboard note)
   updatedAt   DateTime @updatedAt
 }
 
 model ClassInfo {
-  id          Int      @id @default(1)
-  name        String   @default("TRI B 2026")
-  semester    String   @default("Semester 1")
-  academicYear String  @default("2026/2027")
-  updatedAt   DateTime @updatedAt
+  id            Int       @id @default(1)
+  name          String    @default("TRI B 2026")
+  semester      String    @default("Semester 1")
+  academicYear  String    @default("2026/2027")
+  semesterStart DateTime?
+  utsDate       DateTime?
+  updatedAt     DateTime  @updatedAt
 }

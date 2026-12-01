@@ -1,20 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import AppShell from "../components/AppShell";
-import { CheckIcon, ClockIcon, CrossIcon, SearchIcon, WalletIcon } from "../components/icons";
+import { CheckIcon, ClockIcon, CrossIcon, PlusIcon, SearchIcon, TrashIcon, WalletIcon } from "../components/icons";
+import { useSession } from "../components/Providers";
 import { Chip, DateLine, Money, PageTitle, Pill, ProgressBar, SectionTitle, StatCard, StatGrid } from "../components/ui";
-import {
-  CURRENT_WEEK,
-  IURAN,
-  SALDO_AWAL,
-  STUDENTS,
-  WEEKS,
-  createInitialPaid,
-  summarizeKas,
-  withRunningBalance,
-  type PaidMatrix,
-} from "../lib/kas";
+import { api, type KasDataDto } from "../lib/api-client";
+import { summarizeKasData, withRunningBalance } from "../lib/kas";
 import { cx, formatRupiah } from "../lib/utils";
 
 const TABS = [
@@ -26,31 +18,151 @@ type KasTab = (typeof TABS)[number]["key"];
 
 /** Halaman 6: Kas kelas */
 export default function KasPage() {
-  const [tab, setTab] = useState<KasTab>("iuran");
-  const [paid, setPaid] = useState<PaidMatrix>(createInitialPaid);
-  const [query, setQuery] = useState("");
+  const { hasPermission } = useSession();
+  const canManage = hasPermission("kas.manage");
 
-  const toggleWeek = (studentIndex: number, week: number) => {
-    if (week >= CURRENT_WEEK) return;
-    setPaid((prev) =>
-      prev.map((row, ri) => (ri === studentIndex ? row.map((value, wi) => (wi === week ? !value : value)) : row))
-    );
+  const [tab, setTab] = useState<KasTab>("iuran");
+  const [data, setData] = useState<KasDataDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [showExpModal, setShowExpModal] = useState(false);
+  const [expDate, setExpDate] = useState("2026-12-01");
+  const [expNote, setExpNote] = useState("");
+  const [expCategory, setExpCategory] = useState("Kebutuhan");
+  const [expAmount, setExpAmount] = useState("");
+  const [expTone, setExpTone] = useState("blue");
+  const [busy, setBusy] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const loadKas = useCallback(async () => {
+    const res = await api.kas.get();
+    if (res.ok) setData(res.data);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void api.kas.get().then((res) => {
+      if (!active) return;
+      if (res.ok) setData(res.data);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showExpModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowExpModal(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showExpModal]);
+
+  const toggleWeek = async (userId: string, weekIndexZero: number, currentlyPaid: boolean) => {
+    if (!canManage || !data) return;
+    const week = weekIndexZero + 1;
+    if (week > data.setting.currentWeek) return;
+
+    const res = await api.kas.togglePayment(userId, week, !currentlyPaid, data.setting.weeklyFee);
+    if (!res.ok) {
+      showToast(res.error || "Gagal memperbarui pembayaran");
+      return;
+    }
+    await loadKas();
+    showToast(!currentlyPaid ? `Iuran M${week} ditandai lunas` : `Iuran M${week} dibatalkan`);
   };
 
-  const summary = useMemo(() => summarizeKas(paid), [paid]);
-  const expenses = useMemo(() => withRunningBalance(summary.pemasukan), [summary.pemasukan]);
+  const handleAddExpense = async (e: FormEvent) => {
+    e.preventDefault();
+    const amount = Number(expAmount);
+    if (!expNote.trim() || !Number.isInteger(amount) || amount <= 0) {
+      showToast("Isi keterangan dan nominal pengeluaran dengan benar");
+      return;
+    }
+    setBusy(true);
+    const res = await api.kas.addExpense({
+      date: expDate,
+      note: expNote.trim(),
+      category: expCategory,
+      amount,
+      tone: expTone,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      showToast(res.error || "Gagal menambah pengeluaran");
+      return;
+    }
+    setShowExpModal(false);
+    setExpNote("");
+    setExpAmount("");
+    await loadKas();
+    showToast("Pengeluaran ditambahkan");
+  };
 
-  const term = query.toLowerCase();
-  const filteredRows = summary.rows.filter((r) => r.name.toLowerCase().includes(term) || r.nrp.includes(query));
+  const handleDeleteExpense = async (expenseId: string) => {
+    const res = await api.kas.removeExpense(expenseId);
+    if (!res.ok) {
+      showToast(res.error || "Gagal menghapus pengeluaran");
+      return;
+    }
+    await loadKas();
+    showToast("Pengeluaran dihapus");
+  };
+
+  const summary = useMemo(() => (data ? summarizeKasData(data) : null), [data]);
+  const expenses = useMemo(
+    () => (summary && data ? withRunningBalance(summary.pemasukan, data.expenses) : []),
+    [summary, data]
+  );
+
+  const term = query.trim().toLowerCase();
+  const filteredRows = useMemo(
+    () =>
+      summary
+        ? summary.rows.filter(
+            (r) => r.name.toLowerCase().includes(term) || r.nrp.toLowerCase().includes(term)
+          )
+        : [],
+    [summary, term]
+  );
+
+  if (loading || !summary || !data) {
+    return (
+      <AppShell>
+        <DateLine />
+        <PageTitle icon={<WalletIcon size={24} />}>Kas kelas</PageTitle>
+        <p className="empty">Memuat data kas...</p>
+      </AppShell>
+    );
+  }
+
+  const { setting } = summary;
 
   return (
     <AppShell>
-      <DateLine />
+      <DateLine week={setting.currentWeek} />
       <PageTitle icon={<WalletIcon size={24} />}>Kas kelas</PageTitle>
 
       {/* Ringkasan */}
       <StatGrid>
-        <StatCard label="Saldo Awal" value={<Money value={SALDO_AWAL} />} />
+        <StatCard label="Saldo Awal" value={<Money value={setting.initialBalance} />} />
         <StatCard label="Pemasukan" accessory={<i className="dot ok" />} value={<Money value={summary.pemasukan} />} />
         <StatCard label="Pengeluaran" accessory={<i className="dot bad" />} value={<Money value={summary.pengeluaran} />} />
         <StatCard label="Saldo Akhir" variant="dark" value={<Money value={summary.saldo} />} />
@@ -79,8 +191,12 @@ export default function KasPage() {
               />
             </div>
             <div className="kas-meta">
-              <Chip>Iuran {formatRupiah(IURAN)} / minggu</Chip>
-              <span className="muted">Ketuk kotak minggu untuk mengubah status bayar</span>
+              <Chip>Iuran {formatRupiah(setting.weeklyFee)} / minggu</Chip>
+              <span className="muted">
+                {canManage
+                  ? "Ketuk kotak minggu untuk mengubah status bayar"
+                  : "Status iuran mingguan dikelola oleh Bendahara"}
+              </span>
             </div>
           </div>
 
@@ -91,7 +207,7 @@ export default function KasPage() {
                   <th className="s1">No</th>
                   <th className="s2">Nama</th>
                   <th>NRP</th>
-                  {Array.from({ length: WEEKS }, (_, w) => (
+                  {Array.from({ length: setting.totalWeeks }, (_, w) => (
                     <th key={w} className="ctr">
                       M{w + 1}
                     </th>
@@ -103,21 +219,22 @@ export default function KasPage() {
               </thead>
               <tbody>
                 {filteredRows.map((row, n) => (
-                  <tr key={row.nrp}>
+                  <tr key={row.id}>
                     <td className="s1">{n + 1}</td>
                     <td className="s2">{row.name}</td>
                     <td className="muted-cell">{row.nrp}</td>
-                    {Array.from({ length: WEEKS }, (_, w) => {
-                      const notYet = w >= CURRENT_WEEK;
-                      const isPaid = paid[row.index][w];
+                    {Array.from({ length: setting.totalWeeks }, (_, w) => {
+                      const notYet = w >= setting.currentWeek;
+                      const isPaid = row.weeksPaid[w];
                       const state = notYet ? "off" : isPaid ? "ok" : "bad";
                       const stateLabel = notYet ? "belum berjalan" : isPaid ? "sudah bayar" : "belum bayar";
                       return (
                         <td key={w} className="ctr">
                           <button
+                            type="button"
                             className={`wk ${state}`}
-                            disabled={notYet}
-                            onClick={() => toggleWeek(row.index, w)}
+                            disabled={notYet || !canManage}
+                            onClick={() => toggleWeek(row.id, w, isPaid)}
                             aria-label={`${row.name} minggu ${w + 1}: ${stateLabel}`}
                           >
                             {notYet ? "–" : isPaid ? <CheckIcon size={16} /> : <CrossIcon size={16} />}
@@ -136,7 +253,7 @@ export default function KasPage() {
                 ))}
                 {filteredRows.length === 0 && (
                   <tr>
-                    <td colSpan={WEEKS + 6} className="empty">
+                    <td colSpan={setting.totalWeeks + 6} className="empty">
                       Mahasiswa tidak ditemukan
                     </td>
                   </tr>
@@ -145,11 +262,11 @@ export default function KasPage() {
               <tfoot>
                 <tr>
                   <td className="s1" />
-                  <td className="s2">Total ({STUDENTS.length} mahasiswa)</td>
+                  <td className="s2">Total ({data.users.length} mahasiswa)</td>
                   <td />
                   {summary.perWeek.map((count, w) => (
                     <td key={w} className="ctr">
-                      {w < CURRENT_WEEK ? `${count}/${STUDENTS.length}` : "–"}
+                      {w < setting.currentWeek ? `${count}/${data.users.length}` : "–"}
                     </td>
                   ))}
                   <td className="r">{formatRupiah(summary.totalIuran)}</td>
@@ -167,10 +284,17 @@ export default function KasPage() {
         <>
           <div className="group-head">
             <span>Penggunaan kas</span>
-            <span className="count">{expenses.length} Transaksi</span>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--sp-3)" }}>
+              <span className="count">{expenses.length} Transaksi</span>
+              {canManage && (
+                <button type="button" className="btn btn-solid" onClick={() => setShowExpModal(true)}>
+                  <PlusIcon size={16} />
+                  Catat pengeluaran
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Tabel (layar lebar) */}
           <div className="card xl-wrap exp-table">
             <table className="xl">
               <thead>
@@ -181,6 +305,7 @@ export default function KasPage() {
                   <th>Kategori</th>
                   <th className="r">Nominal</th>
                   <th className="r">Sisa Kas</th>
+                  {canManage && <th className="ctr">Aksi</th>}
                 </tr>
               </thead>
               <tbody>
@@ -194,6 +319,18 @@ export default function KasPage() {
                     </td>
                     <td className="r">{formatRupiah(e.amount)}</td>
                     <td className="r">{formatRupiah(e.sisa)}</td>
+                    {canManage && (
+                      <td className="ctr">
+                        <button
+                          type="button"
+                          className="btn-ghost danger"
+                          aria-label={`Hapus ${e.note}`}
+                          onClick={() => handleDeleteExpense(e.id)}
+                        >
+                          <TrashIcon size={16} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -203,12 +340,12 @@ export default function KasPage() {
                   <td colSpan={3}>Total pengeluaran</td>
                   <td className="r">{formatRupiah(summary.pengeluaran)}</td>
                   <td className="r">{formatRupiah(summary.saldo)}</td>
+                  {canManage && <td />}
                 </tr>
               </tfoot>
             </table>
           </div>
 
-          {/* Kartu (layar kecil) */}
           <div className="exp-cards">
             {expenses.map((e) => (
               <div key={e.id} className="card exp-card">
@@ -236,10 +373,10 @@ export default function KasPage() {
         <div className="card recap">
           <div className="rc-row">
             <span>Saldo awal semester</span>
-            <span>{formatRupiah(SALDO_AWAL)}</span>
+            <span>{formatRupiah(setting.initialBalance)}</span>
           </div>
           <div className="rc-row">
-            <span>Iuran terkumpul (M1 - M{CURRENT_WEEK})</span>
+            <span>Iuran terkumpul (M1 - M{setting.currentWeek})</span>
             <span>+ {formatRupiah(summary.totalIuran)}</span>
           </div>
           <div className="rc-row strong">
@@ -263,7 +400,7 @@ export default function KasPage() {
           </div>
           <ProgressBar value={summary.persen} label="Iuran terkumpul" />
           <div className="rc-row">
-            <span>Target sampai M{CURRENT_WEEK}</span>
+            <span>Target sampai M{setting.currentWeek}</span>
             <span>{formatRupiah(summary.target)}</span>
           </div>
           <div className="rc-row">
@@ -280,6 +417,99 @@ export default function KasPage() {
           </div>
         </div>
       </div>
+
+      {showExpModal && (
+        <div className="modal-bg" onClick={() => setShowExpModal(false)}>
+          <form
+            className="modal ann-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Catat pengeluaran kas"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleAddExpense}
+          >
+            <h3>Catat pengeluaran kas</h3>
+            <div className="form-field">
+              <label htmlFor="exp-date">Tanggal</label>
+              <input
+                id="exp-date"
+                type="date"
+                className="input"
+                required
+                value={expDate}
+                onChange={(e) => setExpDate(e.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="exp-note">Keterangan</label>
+              <input
+                id="exp-note"
+                className="input"
+                required
+                placeholder="Contoh: Fotokopi soal latihan"
+                value={expNote}
+                onChange={(e) => setExpNote(e.target.value)}
+              />
+            </div>
+            <div className="form-grid two">
+              <div className="form-field">
+                <label htmlFor="exp-cat">Kategori</label>
+                <input
+                  id="exp-cat"
+                  className="input"
+                  required
+                  value={expCategory}
+                  onChange={(e) => setExpCategory(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="exp-tone">Warna</label>
+                <select
+                  id="exp-tone"
+                  className="input"
+                  value={expTone}
+                  onChange={(e) => setExpTone(e.target.value)}
+                >
+                  <option value="blue">Biru</option>
+                  <option value="peach">Oranye</option>
+                  <option value="pink">Merah muda</option>
+                  <option value="green">Hijau</option>
+                </select>
+              </div>
+            </div>
+            <div className="form-field">
+              <label htmlFor="exp-amt">Nominal (Rp)</label>
+              <input
+                id="exp-amt"
+                type="number"
+                min={1}
+                className="input"
+                required
+                placeholder="25000"
+                value={expAmount}
+                onChange={(e) => setExpAmount(e.target.value)}
+              />
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setShowExpModal(false)}>
+                Batal
+              </button>
+              <button type="submit" className="btn btn-solid" disabled={busy}>
+                {busy ? "Menyimpan..." : "Simpan"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <div className="sr-only" aria-live="polite">
+        {toast}
+      </div>
+      {toast && (
+        <div className="toast" aria-hidden>
+          {toast}
+        </div>
+      )}
     </AppShell>
   );
 }

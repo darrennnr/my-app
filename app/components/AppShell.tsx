@@ -18,7 +18,15 @@ import {
   UserIcon,
   WalletIcon,
 } from "./icons";
-import { useNotifications } from "./Providers";
+import { useNotifications, useSession } from "./Providers";
+
+const MANAGE_PERMS = [
+  "schedule.manage",
+  "task.manage",
+  "material.manage",
+  "user.manage",
+  "agenda.manage",
+];
 
 const NAV = [
   { href: "/dashboard", label: "Beranda", Icon: HomeIcon, color: "c-blue" },
@@ -27,7 +35,7 @@ const NAV = [
   { href: "/materi", label: "Materi", Icon: DocIcon, color: "c-purple" },
   { href: "/kas", label: "Kas", Icon: WalletIcon, color: "c-teal" },
   { href: "/pengumuman", label: "Pengumuman", Icon: MegaphoneIcon, color: "c-pink" },
-  { href: "/kelola", label: "Kelola", Icon: ManageIcon, color: "c-blue" },
+  { href: "/kelola", label: "Kelola", Icon: ManageIcon, color: "c-blue", perms: MANAGE_PERMS },
   { href: "/profil", label: "Profil", Icon: UserIcon, color: "c-indigo" },
 ];
 
@@ -39,7 +47,10 @@ type AppShellProps = {
 export default function AppShell({ children, showSettings = true }: AppShellProps) {
   const pathname = usePathname();
   const { unreadCount } = useNotifications();
+  const { hasPermission } = useSession();
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+  const visibleNav = NAV.filter((item) => !item.perms || hasPermission(item.perms));
 
   return (
     <div className="surface">
@@ -80,7 +91,7 @@ export default function AppShell({ children, showSettings = true }: AppShellProp
 
       <div className="layout">
         <nav className="nav" aria-label="Navigasi utama">
-          {NAV.map(({ href, label, Icon, color }) => (
+          {visibleNav.map(({ href, label, Icon, color }) => (
             <Link
               key={href}
               href={href}

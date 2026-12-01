@@ -4,7 +4,7 @@ import { PrismaClient } from "../app/generated/prisma/client";
 import { PrismaLibSql } from "@prisma/adapter-libsql";
 
 const adapter = new PrismaLibSql({
-  url: process.env.DATABASE_URL!,
+  url: process.env.DATABASE_URL ?? "file:./prisma/dev.db",
 });
 
 const prisma = new PrismaClient({ adapter });
@@ -37,6 +37,7 @@ const ROLES: { name: string; description: string; perms: string[] }[] = [
     perms: [
       "schedule.manage",
       "task.manage",
+      "material.manage",
       "announcement.manage",
       "attendance.manage",
       "agenda.manage",
@@ -52,6 +53,7 @@ const ROLES: { name: string; description: string; perms: string[] }[] = [
       "agenda.manage",
       "attendance.manage",
       "schedule.manage",
+      "kas.view",
     ],
   },
   {
@@ -62,12 +64,12 @@ const ROLES: { name: string; description: string; perms: string[] }[] = [
   {
     name: "PJ_MK",
     description: "Penanggung jawab mata kuliah",
-    perms: ["task.manage", "material.manage", "schedule.manage"],
+    perms: ["task.manage", "material.manage", "schedule.manage", "kas.view"],
   },
   {
     name: "KOORD_PIKET",
     description: "Koordinator piket",
-    perms: ["picket.manage"],
+    perms: ["picket.manage", "kas.view"],
   },
   {
     name: "MAHASISWA",
@@ -76,20 +78,64 @@ const ROLES: { name: string; description: string; perms: string[] }[] = [
   },
 ];
 
+const LECTURERS = {
+  math: "Dra. Rini Satiti, M. Si",
+  algorithm: "Afifah Dwi Ramadhani, S.ST., M.TR.T",
+  web: "A. Fauzi Makarim, M.TR.KOM.",
+  digital: "Dr. Ir. Budi Santoso, M.T.",
+  komunikasi: "Rizky Pratama, M.Kom.",
+  agama: "Drs. H. Ahmad Fauzan, M.Ag.",
+  pancasila: "Dr. Siti Aminah, M.Pd.",
+  konsep: "Hendro Wibowo, S.Kom., M.T.",
+};
+
+const STUDENTS = [
+  { name: "Ahmad Fauzan Ramadhan", nrp: "2411600001", email: "ahmad@student.local" },
+  { name: "Aisyah Putri Maharani", nrp: "2411600002", email: "aisyah@student.local" },
+  { name: "Bagas Prasetyo", nrp: "2411600003", email: "bagas@student.local" },
+  { name: "Citra Dewi Lestari", nrp: "2411600004", email: "citra@student.local", role: "SEKRETARIS" },
+  { name: "Darren Aditya Pratama", nrp: "3124500012", email: "darren@student.local", role: "KETUA_KELAS" },
+  { name: "Dimas Ardiansyah", nrp: "2411600006", email: "dimas@student.local" },
+  { name: "Eka Nur Fadilah", nrp: "2411600007", email: "eka@student.local" },
+  { name: "Farhan Maulana", nrp: "2411600008", email: "farhan@student.local" },
+  { name: "Gita Safitri", nrp: "2411600009", email: "gita@student.local" },
+  { name: "Hafidz Rizqullah", nrp: "2411600010", email: "hafidz@student.local" },
+  { name: "Indah Permatasari", nrp: "2411600011", email: "indah@student.local" },
+  { name: "Joko Santoso", nrp: "2411600012", email: "joko@student.local" },
+  { name: "Kirana Salsabila", nrp: "2411600013", email: "kirana@student.local" },
+  { name: "Lukman Hakim", nrp: "2411600014", email: "lukman@student.local" },
+  { name: "Mutiara Azzahra", nrp: "2411600015", email: "mutiara@student.local" },
+  { name: "Naufal Rizky", nrp: "2411600016", email: "naufal@student.local" },
+  { name: "Okta Viana Putri", nrp: "2411600017", email: "okta@student.local" },
+  { name: "Putra Wijaya", nrp: "2411600018", email: "putra@student.local" },
+  { name: "Rina Marlina", nrp: "2411600019", email: "rina@student.local" },
+  { name: "Salsabila Nurul", nrp: "2411600020", email: "salsa@student.local", role: "BENDAHARA" },
+];
+
 async function main() {
+  const adminPass = process.env.ADMIN_PASSWORD?.trim();
+  if (!adminPass || adminPass.length < 8) {
+    throw new Error(
+      "ADMIN_PASSWORD wajib diatur di .env / environment (minimal 8 karakter) sebelum menjalankan seed."
+    );
+  }
+
   console.log("Seeding database...");
 
-  // Permissions
+  // 1. Permissions
   for (const p of PERMISSIONS) {
     await prisma.permission.upsert({
       where: { code: p.code },
-      update: {},
+      update: { description: p.description },
       create: p,
     });
   }
 
-  // Roles
+  // 2. Roles & RolePermissions
   const roleMap: Record<string, string> = {};
+  const allPerms = await prisma.permission.findMany();
+  const permByCode = new Map(allPerms.map((p) => [p.code, p.id]));
+
   for (const r of ROLES) {
     const role = await prisma.role.upsert({
       where: { name: r.name },
@@ -98,86 +144,77 @@ async function main() {
     });
     roleMap[r.name] = role.id;
 
-    // clear & set permissions
     await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
     for (const code of r.perms) {
-      const perm = await prisma.permission.findUnique({ where: { code } });
-      if (perm) {
+      const permId = permByCode.get(code);
+      if (permId) {
         await prisma.rolePermission.create({
-          data: { roleId: role.id, permissionId: perm.id },
+          data: { roleId: role.id, permissionId: permId },
         });
       }
     }
   }
 
-  // Admin user — password must be set via env or generated; no weak default
-  const adminPass = process.env.ADMIN_PASSWORD || "AdminPortal2026!";
-  const adminHash = await bcrypt.hash(adminPass, 12);
-  const admin = await prisma.user.upsert({
-    where: { email: "admin@portal.local" },
-    update: { passwordHash: adminHash, isActive: true },
-    create: {
-      email: "admin@portal.local",
-      passwordHash: adminHash,
-      name: "Administrator",
-      nrp: "0000000000",
-      nickname: "Admin",
-    },
-  });
-  await prisma.userRole.deleteMany({ where: { userId: admin.id } });
-  await prisma.userRole.create({
-    data: { userId: admin.id, roleId: roleMap["ADMIN"] },
-  });
-  console.log(`Admin: admin@portal.local / ${adminPass}`);
-
-  // Student accounts are managed through the website; seed never recreates or deletes them.
-  // Akun mahasiswa uji (password awal = NRP)
-  const studentRoleName: Record<string, string> = {
-    "2411600014": "KETUA_KELAS",
-    "2411600002": "SEKRETARIS",
-    "2411600015": "BENDAHARA",
-  };
-  const testStudents = [
-    {
-      name: "Darren Aditya Pratama",
-      nrp: "2411600014",
-      email: "darren@student.local",
-    },
-    {
-      name: "Citra Dewi Lestari",
-      nrp: "2411600002",
-      email: "citra@student.local",
-    },
-    {
-      name: "Salsabila Nurul",
-      nrp: "2411600015",
-      email: "salsa@student.local",
-    },
-    { name: "Bagas Prasetyo", nrp: "2411600003", email: "bagas@student.local" },
-    { name: "Gita Safitri", nrp: "2411600009", email: "gita@student.local" },
-  ];
-  for (const s of testStudents) {
-    const user = await prisma.user.upsert({
-      where: { email: s.email },
-      update: {},
-      create: {
-        email: s.email,
-        name: s.name,
-        nrp: s.nrp,
-        nickname: s.name.split(" ")[0],
-        passwordHash: await bcrypt.hash(s.nrp, 12),
-      },
-    });
-    await prisma.userRole.deleteMany({ where: { userId: user.id } });
-    await prisma.userRole.create({
+  // 3. Admin user (jangan menimpa password/role jika sudah ada, kecuali dibuat baru)
+  const existingAdmin = await prisma.user.findUnique({ where: { email: "admin@portal.local" } });
+  if (!existingAdmin) {
+    const adminHash = await bcrypt.hash(adminPass, 12);
+    const admin = await prisma.user.create({
       data: {
-        userId: user.id,
-        roleId: roleMap[studentRoleName[s.nrp] ?? "MAHASISWA"],
+        email: "admin@portal.local",
+        passwordHash: adminHash,
+        name: "Administrator",
+        nrp: null,
+        nickname: "Admin",
+        mustChangePassword: false,
       },
     });
+    await prisma.userRole.create({
+      data: { userId: admin.id, roleId: roleMap["ADMIN"] },
+    });
+    console.log("Akun admin dibuat: admin@portal.local");
   }
 
-  // Class info
+  // 4. Student accounts (create-only, jangan menimpa perubahan admin atau password user)
+  const studentUsers: { id: string; nrp: string; name: string }[] = [];
+  for (let idx = 0; idx < STUDENTS.length; idx++) {
+    const s = STUDENTS[idx];
+    let user = await prisma.user.findUnique({ where: { email: s.email } });
+    if (!user) {
+      const nrpTaken = await prisma.user.findUnique({ where: { nrp: s.nrp } });
+      const safeNrp = nrpTaken ? `24116009${String(idx + 1).padStart(2, "0")}` : s.nrp;
+      const isDarren = s.email === "darren@student.local";
+      user = await prisma.user.create({
+        data: {
+          email: s.email,
+          name: s.name,
+          nrp: safeNrp,
+          nickname: s.name.split(" ")[0],
+          passwordHash: await bcrypt.hash(safeNrp, 12),
+          mustChangePassword: true,
+          studyProgram: "Teknologi Rekayasa Informatika",
+          faculty: "Vokasi",
+          batch: "2026",
+          advisor: LECTURERS.math,
+          phone: isDarren ? "+62 812 3456 7890" : null,
+          address: isDarren ? "Jl. Kampus No. 12, Surabaya" : null,
+          hobby: isDarren ? "Membaca, Badminton" : null,
+          organization: isDarren ? "Himpunan Mahasiswa Informatika" : null,
+          languages: isDarren ? "Indonesia, Inggris" : null,
+          social: isDarren ? "@darren.ap" : null,
+        },
+      });
+      await prisma.userRole.create({
+        data: {
+          userId: user.id,
+          roleId: roleMap[s.role ?? "MAHASISWA"],
+        },
+      });
+    }
+    studentUsers.push({ id: user.id, nrp: user.nrp ?? s.nrp, name: user.name });
+  }
+
+  // 5. ClassInfo
   await prisma.classInfo.upsert({
     where: { id: 1 },
     update: {},
@@ -186,256 +223,410 @@ async function main() {
       name: "TRI B 2026",
       semester: "Semester 1",
       academicYear: "2026/2027",
+      semesterStart: new Date("2026-11-16T00:00:00+07:00"),
+      utsDate: new Date("2027-01-11T08:00:00+07:00"),
     },
   });
 
-  // Kas setting
+  // 6. KasSetting (selaras dengan UI: iuran 5000, saldo awal 50000, minggu ke-3 dari 8)
   await prisma.kasSetting.upsert({
     where: { id: 1 },
     update: {},
     create: {
       id: 1,
-      weeklyFee: 10000,
-      initialBalance: 150000,
+      weeklyFee: 5000,
+      initialBalance: 50000,
       currentWeek: 3,
-      totalWeeks: 16,
+      totalWeeks: 8,
     },
   });
 
-  // Courses
+  // 7. Courses
   const coursesData = [
-    {
-      code: "MAT101",
-      name: "Matematika",
-      lecturer: "Dra. Rini Satiti, M. Si",
-      color: "blue",
-    },
-    {
-      code: "ALG101",
-      name: "Praktikum Algoritma",
-      lecturer: "Afifah Dwi Ramadhani, S.ST., M.TR.T",
-      color: "peach",
-    },
-    {
-      code: "WEB101",
-      name: "Workshop Teknologi Web",
-      lecturer: "A. Fauzi Makarim, M.TR.KOM.",
-      color: "green",
-    },
+    { code: "MAT101", name: "Matematika", lecturer: LECTURERS.math, color: "blue", sks: 3 },
+    { code: "SIS101", name: "Sistem Digital", lecturer: LECTURERS.digital, color: "blue", sks: 3 },
+    { code: "KON101", name: "Konsep Teknologi", lecturer: LECTURERS.konsep, color: "blue", sks: 2 },
+    { code: "AGM101", name: "Agama", lecturer: LECTURERS.agama, color: "peach", sks: 2 },
+    { code: "PNC101", name: "Pancasila", lecturer: LECTURERS.pancasila, color: "peach", sks: 2 },
+    { code: "PSD101", name: "Praktikum Sistem Digital", lecturer: LECTURERS.digital, color: "peach", sks: 2 },
+    { code: "ALG101", name: "Praktikum Algoritma & Pemrograman", lecturer: LECTURERS.algorithm, color: "pink", sks: 3 },
+    { code: "PSK101", name: "Praktikum Sistem Komunikasi", lecturer: LECTURERS.komunikasi, color: "pink", sks: 2 },
+    { code: "WEB101", name: "Workshop Teknologi Web dan Aplikasi", lecturer: LECTURERS.web, color: "green", sks: 3 },
+    { code: "ALP101", name: "Algoritma dan Pemrograman", lecturer: LECTURERS.algorithm, color: "green", sks: 3 },
+    { code: "SKM101", name: "Sistem Komunikasi", lecturer: LECTURERS.komunikasi, color: "green", sks: 2 },
   ];
   const courseIds: Record<string, string> = {};
   for (const c of coursesData) {
     const course = await prisma.course.upsert({
       where: { code: c.code },
-      update: c,
+      update: { name: c.name, lecturer: c.lecturer, color: c.color, sks: c.sks },
       create: c,
     });
     courseIds[c.code] = course.id;
   }
 
-  // Schedule
+  // 8. Schedules (idempoten dengan id tetap)
   const schedules = [
-    {
-      courseCode: "MAT101",
-      title: "Matematika",
-      dayOfWeek: 1,
-      startTime: "08:00",
-      endTime: "09:40",
-      room: "R.301",
-      lecturer: "Dra. Rini Satiti, M. Si",
-      color: "blue",
-    },
-    {
-      courseCode: "ALG101",
-      title: "Praktikum Algoritma",
-      dayOfWeek: 2,
-      startTime: "10:00",
-      endTime: "11:40",
-      room: "Lab Komputer 2",
-      lecturer: "Afifah Dwi Ramadhani, S.ST., M.TR.T",
-      color: "peach",
-      type: "praktikum",
-    },
-    {
-      courseCode: "WEB101",
-      title: "Workshop Teknologi Web",
-      dayOfWeek: 3,
-      startTime: "13:00",
-      endTime: "14:40",
-      room: "R.205",
-      lecturer: "A. Fauzi Makarim, M.TR.KOM.",
-      color: "green",
-    },
-    {
-      courseCode: "MAT101",
-      title: "Matematika (Lanjutan)",
-      dayOfWeek: 4,
-      startTime: "08:00",
-      endTime: "09:40",
-      room: "R.301",
-      lecturer: "Dra. Rini Satiti, M. Si",
-      color: "blue",
-    },
+    { id: "seed-sched-1", courseCode: "MAT101", title: "Matematika", dayOfWeek: 1, startTime: "08:00", endTime: "09:40", room: "D4 - B 205", lecturer: LECTURERS.math, mode: "Luring", color: "blue", type: "kuliah" },
+    { id: "seed-sched-2", courseCode: "SIS101", title: "Sistem Digital", dayOfWeek: 1, startTime: "10:30", endTime: "12:10", room: "SAW - 10.08", lecturer: LECTURERS.digital, mode: "Luring", color: "blue", type: "kuliah" },
+    { id: "seed-sched-3", courseCode: "KON101", title: "Konsep Teknologi", dayOfWeek: 1, startTime: "13:00", endTime: "15:00", room: "D4 - B 205", lecturer: LECTURERS.konsep, mode: "Luring", color: "blue", type: "kuliah" },
+    { id: "seed-sched-4", courseCode: "AGM101", title: "Agama", dayOfWeek: 2, startTime: "08:00", endTime: "09:40", room: "SAW - 05.01", lecturer: LECTURERS.agama, mode: "Luring", color: "peach", type: "kuliah" },
+    { id: "seed-sched-5", courseCode: "PNC101", title: "Pancasila", dayOfWeek: 2, startTime: "11:20", endTime: "13:50", room: "SC - 02", lecturer: LECTURERS.pancasila, mode: "Luring", color: "peach", type: "kuliah" },
+    { id: "seed-sched-6", courseCode: "PSD101", title: "Praktikum Sistem Digital", dayOfWeek: 2, startTime: "13:50", endTime: "15:30", room: "JJ - 303", lecturer: LECTURERS.digital, mode: "Luring", color: "peach", type: "praktikum" },
+    { id: "seed-sched-7", courseCode: "ALG101", title: "Praktikum Algoritma & Pemrograman", dayOfWeek: 3, startTime: "13:00", endTime: "14:40", room: "SAW 04.06", lecturer: LECTURERS.algorithm, mode: "Luring", color: "pink", type: "praktikum" },
+    { id: "seed-sched-8", courseCode: "PSK101", title: "Praktikum Sistem Komunikasi", dayOfWeek: 3, startTime: "14:40", endTime: "16:20", room: "SAW 03.08", lecturer: LECTURERS.komunikasi, mode: "Luring", color: "pink", type: "praktikum" },
+    { id: "seed-sched-9", courseCode: "WEB101", title: "Workshop Teknologi Web dan Aplikasi", dayOfWeek: 4, startTime: "08:50", endTime: "11:20", room: "SAW - 04.06", lecturer: LECTURERS.web, mode: "Luring", color: "green", type: "praktikum" },
+    { id: "seed-sched-10", courseCode: "ALP101", title: "Algoritma dan Pemrograman", dayOfWeek: 4, startTime: "13:50", endTime: "15:30", room: "A - 303", lecturer: LECTURERS.algorithm, mode: "Luring", color: "green", type: "kuliah" },
+    { id: "seed-sched-11", courseCode: "SKM101", title: "Sistem Komunikasi", dayOfWeek: 4, startTime: "15:30", endTime: "17:10", room: "SAW - 06.06", lecturer: LECTURERS.komunikasi, mode: "Luring", color: "green", type: "kuliah" },
   ];
   for (const s of schedules) {
     const { courseCode, ...rest } = s;
-    await prisma.schedule.create({
-      data: {
-        ...rest,
-        courseId: courseIds[courseCode],
-        type: rest.type || "kuliah",
-      },
+    await prisma.schedule.upsert({
+      where: { id: s.id },
+      update: {},
+      create: { ...rest, courseId: courseIds[courseCode] },
     });
   }
 
-  // Tasks
+  // 9. Tasks (zona waktu +07:00 eksplisit, idempoten)
   const tasks = [
     {
+      id: "seed-task-1",
       courseCode: "MAT101",
       title: "Latihan 1 - 5 Modul Determinan dan Matriks",
-      dosen: "Dra. Rini Satiti, M. Si",
-      dueAt: new Date("2026-09-14T23:59:00"),
+      description: "Kerjakan latihan 1 sampai 5 pada modul Determinan dan Matriks. Jawaban ditulis tangan, dipindai, lalu diunggah dalam satu berkas PDF.",
+      dosen: LECTURERS.math,
+      openedAt: new Date("2026-11-28T08:00:00+07:00"),
+      dueAt: new Date("2026-12-05T23:59:00+07:00"),
       fileName: "Latihan_1-5_Determinan.pdf",
       status: "open",
     },
     {
+      id: "seed-task-2",
       courseCode: "ALG101",
-      title: "Laporan Praktikum Algoritma dan Pemrogramman",
-      dosen: "Afifah Dwi Ramadhani, S.ST., M.TR.T",
-      dueAt: new Date("2026-09-16T23:59:00"),
+      title: "Laporan Praktikum Algoritma dan Pemrograman",
+      description: "Susun laporan praktikum modul percabangan dan perulangan lengkap dengan flowchart serta hasil eksekusi program.",
+      dosen: LECTURERS.algorithm,
+      openedAt: new Date("2026-11-27T08:00:00+07:00"),
+      dueAt: new Date("2026-12-06T23:59:00+07:00"),
       fileName: "Panduan_Laporan_Praktikum.pdf",
       status: "open",
     },
     {
+      id: "seed-task-3",
       courseCode: "WEB101",
       title: "Rancangan Halaman Web Sederhana",
-      dosen: "A. Fauzi Makarim, M.TR.KOM.",
-      dueAt: new Date("2026-09-17T23:59:00"),
+      description: "Buat rancangan wireframe dan implementasi HTML/CSS semantik untuk halaman profil pribadi.",
+      dosen: LECTURERS.web,
+      openedAt: new Date("2026-11-29T08:00:00+07:00"),
+      dueAt: new Date("2026-12-07T23:59:00+07:00"),
       fileName: "Brief_Rancangan_Halaman_Web.pdf",
+      status: "open",
+    },
+    {
+      id: "seed-task-4",
+      courseCode: "MAT101",
+      title: "Latihan Soal Matriks Invers",
+      description: "Selesaikan soal invers matriks 3x3 menggunakan metode adjoin dan eliminasi Gauss-Jordan.",
+      dosen: LECTURERS.math,
+      openedAt: new Date("2026-11-22T08:00:00+07:00"),
+      dueAt: new Date("2026-12-03T23:59:00+07:00"),
+      fileName: "Latihan_Matriks_Invers.pdf",
+      status: "open",
+    },
+    {
+      id: "seed-task-5",
+      courseCode: "ALG101",
+      title: "Latihan Dasar Pemrograman",
+      description: "Implementasikan 5 fungsi dasar manipulasi array dan string.",
+      dosen: LECTURERS.algorithm,
+      openedAt: new Date("2026-11-18T08:00:00+07:00"),
+      dueAt: new Date("2026-11-30T23:59:00+07:00"),
+      fileName: "Soal_Dasar_Pemrograman.pdf",
+      status: "open",
+    },
+    {
+      id: "seed-task-6",
+      courseCode: "WEB101",
+      title: "Tugas Pengenalan HTML dan CSS",
+      description: "Buat halaman kartu biodata responsif menggunakan Flexbox dan Grid.",
+      dosen: LECTURERS.web,
+      openedAt: new Date("2026-11-17T08:00:00+07:00"),
+      dueAt: new Date("2026-12-01T23:59:00+07:00"),
+      fileName: "Instruksi_HTML_CSS.pdf",
+      status: "open",
+    },
+    {
+      id: "seed-task-7",
+      courseCode: "MAT101",
+      title: "Latihan 6 - 10 Modul Vektor",
+      description: "Kerjakan latihan 6 sampai 10 pada modul ruang vektor.",
+      dosen: LECTURERS.math,
+      openedAt: new Date("2026-12-01T08:00:00+07:00"),
+      dueAt: new Date("2026-12-12T23:59:00+07:00"),
+      fileName: "Latihan_6-10_Vektor.pdf",
       status: "open",
     },
   ];
   for (const t of tasks) {
     const { courseCode, ...rest } = t;
-    await prisma.task.create({
-      data: {
-        ...rest,
-        courseId: courseIds[courseCode],
-        openedAt: new Date("2026-09-08"),
-      },
+    await prisma.task.upsert({
+      where: { id: t.id },
+      update: {},
+      create: { ...rest, courseId: courseIds[courseCode] },
     });
   }
 
-  // Materials
-  await prisma.material.createMany({
-    data: [
-      {
-        courseId: courseIds["MAT101"],
-        title: "Modul Determinan dan Matriks",
-        fileName: "Modul_Determinan.pdf",
-        category: "Modul",
-      },
-      {
-        courseId: courseIds["ALG101"],
-        title: "Panduan Praktikum Minggu 1-3",
-        fileName: "Panduan_Praktikum.pdf",
-        category: "Panduan",
-      },
-      {
-        courseId: courseIds["WEB101"],
-        title: "Slide HTML & CSS Dasar",
-        fileName: "Slide_HTML_CSS.pdf",
-        category: "Slide",
-      },
-    ],
-  });
-
-  // Announcements
-  await prisma.announcement.createMany({
-    data: [
-      {
-        title: "Rapat Koordinasi Kelas",
-        body: "Rapat koordinasi akan diadakan hari Jumat pukul 15.00 di ruang kelas. Mohon kehadiran seluruh pengurus.",
-        priority: "high",
-        isPinned: true,
-      },
-      {
-        title: "Pengumpulan Iuran Minggu 3",
-        body: "Batas pengumpulan iuran minggu ke-3 adalah hari Minggu. Silakan konfirmasi ke Bendahara.",
-        priority: "normal",
-      },
-    ],
-  });
-
-  // Expenses
-  await prisma.kasExpense.createMany({
-    data: [
-      {
-        date: new Date("2026-09-02"),
-        note: "Spidol & penghapus papan tulis",
-        category: "Perlengkapan",
-        amount: 35000,
-        tone: "blue",
-      },
-      {
-        date: new Date("2026-09-03"),
-        note: "Fotokopi modul Matematika",
-        category: "Akademik",
-        amount: 48000,
-        tone: "peach",
-      },
-      {
-        date: new Date("2026-09-04"),
-        note: "Isi ulang galon air kelas",
-        category: "Kebutuhan",
-        amount: 20000,
-        tone: "green",
-      },
-      {
-        date: new Date("2026-09-06"),
-        note: "Konsumsi rapat angkatan",
-        category: "Kegiatan",
-        amount: 75000,
-        tone: "pink",
-      },
-    ],
-  });
-
-  // Sample payments for week 1-2
-  const users = await prisma.user.findMany({
-    where: { nrp: { not: "0000000000" } },
-  });
-  for (const u of users.slice(0, 12)) {
-    await prisma.kasPayment.create({
-      data: { userId: u.id, week: 1, amount: 10000 },
-    });
-    if (Math.random() > 0.3) {
-      await prisma.kasPayment.create({
-        data: { userId: u.id, week: 2, amount: 10000 },
-      });
-    }
-  }
-
-  // Picket sample
-  if (users.length) {
-    const today = new Date();
-    for (let i = 0; i < 5; i++) {
-      const d = new Date(today);
-      d.setDate(d.getDate() + i);
-      const u = users[i % users.length];
-      await prisma.picketDuty.create({
-        data: {
-          userId: u.id,
-          date: d,
-          shift: i % 2 === 0 ? "pagi" : "siang",
-          area: "kelas",
-          status: "scheduled",
+  // Tandai beberapa tugas awal sebagai sudah dikumpulkan untuk akun uji
+  const completedTaskIds = ["seed-task-4", "seed-task-5", "seed-task-6"];
+  for (const su of studentUsers.slice(0, 6)) {
+    for (const tid of completedTaskIds) {
+      await prisma.taskStatus.upsert({
+        where: { taskId_userId: { taskId: tid, userId: su.id } },
+        update: {},
+        create: {
+          taskId: tid,
+          userId: su.id,
+          status: "done",
+          submittedAt: new Date("2026-11-29T19:30:00+07:00"),
+          fileName: "Jawaban_Tugas.pdf",
         },
       });
     }
   }
 
-  console.log("Seed completed.");
+  // 10. MaterialFolders & Materials (idempoten)
+  const folders = [
+    { id: "seed-folder-1", courseCode: "MAT101", title: "Matematika - Pertemuan 1 (Matriks)", dosen: LECTURERS.math },
+    { id: "seed-folder-2", courseCode: "MAT101", title: "Matematika - Pertemuan 2 (Determinan)", dosen: LECTURERS.math },
+    { id: "seed-folder-3", courseCode: "ALG101", title: "Praktikum Algoritma - Modul 1-3", dosen: LECTURERS.algorithm },
+    { id: "seed-folder-4", courseCode: "WEB101", title: "Workshop Web - HTML & CSS Dasar", dosen: LECTURERS.web },
+    { id: "seed-folder-5", courseCode: "SIS101", title: "Sistem Digital - Gerbang Logika", dosen: LECTURERS.digital },
+  ];
+  for (const f of folders) {
+    await prisma.materialFolder.upsert({
+      where: { id: f.id },
+      update: {},
+      create: {
+        id: f.id,
+        courseId: courseIds[f.courseCode],
+        title: f.title,
+        dosen: f.dosen,
+        semester: "Semester 1",
+      },
+    });
+  }
+
+  const materials = [
+    { id: "seed-mat-1", folderId: "seed-folder-1", courseCode: "MAT101", title: "Slide Pertemuan 1 - Pengenalan Matriks", fileName: "Slide_Pertemuan_1.pdf", fileKind: "pdf", fileSize: "2.4 MB", category: "Slide" },
+    { id: "seed-mat-2", folderId: "seed-folder-1", courseCode: "MAT101", title: "Tabel Operasi Matriks", fileName: "Tabel_Matriks.xlsx", fileKind: "doc", fileSize: "310 KB", category: "Referensi" },
+    { id: "seed-mat-3", folderId: "seed-folder-2", courseCode: "MAT101", title: "Modul Determinan dan Matriks", fileName: "Modul_Determinan_dan_Matriks.pdf", fileKind: "pdf", fileSize: "1.8 MB", category: "Modul" },
+    { id: "seed-mat-4", folderId: "seed-folder-2", courseCode: "MAT101", title: "Contoh Soal Determinan", fileName: "Contoh_Soal_Determinan.pdf", fileKind: "pdf", fileSize: "820 KB", category: "Latihan" },
+    { id: "seed-mat-5", folderId: "seed-folder-2", courseCode: "MAT101", title: "Foto Papan Tulis Pembahasan", fileName: "Foto_Papan_Tulis.jpg", fileKind: "img", fileSize: "1.2 MB", category: "Catatan" },
+    { id: "seed-mat-6", folderId: "seed-folder-3", courseCode: "ALG101", title: "Panduan Praktikum Minggu 1-3", fileName: "Panduan_Praktikum_Algoritma.pdf", fileKind: "pdf", fileSize: "3.1 MB", category: "Panduan" },
+    { id: "seed-mat-7", folderId: "seed-folder-3", courseCode: "ALG101", title: "Kode Latihan Percabangan & Loop", fileName: "Arsip_Latihan_Algoritma.zip", fileKind: "zip", fileSize: "620 KB", category: "Source Code" },
+    { id: "seed-mat-8", folderId: "seed-folder-4", courseCode: "WEB101", title: "Slide HTML & CSS Semantik", fileName: "Slide_HTML_CSS.pdf", fileKind: "pdf", fileSize: "2.1 MB", category: "Slide" },
+    { id: "seed-mat-9", folderId: "seed-folder-5", courseCode: "SIS101", title: "Rangkuman Gerbang Logika & Aljabar Boolean", fileName: "Rangkuman_Sistem_Digital.docx", fileKind: "doc", fileSize: "480 KB", category: "Rangkuman" },
+  ];
+  for (const m of materials) {
+    const { courseCode, ...rest } = m;
+    await prisma.material.upsert({
+      where: { id: m.id },
+      update: {},
+      create: { ...rest, courseId: courseIds[courseCode] },
+    });
+  }
+
+  // 11. Announcements (idempoten)
+  const announcements = [
+    {
+      id: "seed-ann-1",
+      title: "Perubahan ruang Praktikum Sistem Digital",
+      body: "Praktikum Sistem Digital minggu depan dipindah ke ruang JJ - 303 karena ruang lama dipakai ujian susulan. Mohon bawa modul praktikum dan jas lab masing-masing.",
+      category: "Akademik",
+      priority: "high",
+      isPinned: true,
+      whenText: "Selasa, 8 Desember 2026 · 13.50 - 15.30",
+      place: "JJ - 303",
+      publishedAt: new Date("2026-12-01T07:15:00+07:00"),
+    },
+    {
+      id: "seed-ann-2",
+      title: "Technical Meeting LKMM-Pra TD",
+      body: "Seluruh peserta wajib hadir tepat waktu dan mengenakan almamater. Teknis kegiatan, pembagian kelompok, dan perlengkapan yang harus dibawa akan dijelaskan pada pertemuan ini.",
+      category: "Kegiatan",
+      priority: "high",
+      isPinned: true,
+      whenText: "Jum’at, 4 Desember 2026 · 19.30 - 20.30",
+      place: "PAS Lantai 6",
+      publishedAt: new Date("2026-11-30T15:20:00+07:00"),
+    },
+    {
+      id: "seed-ann-3",
+      title: "Iuran kas minggu ke-3",
+      body: "Iuran kas minggu ini sebesar Rp 5.000 per orang. Pembayaran bisa langsung ke bendahara kelas atau transfer, lalu konfirmasi di halaman Kas.",
+      category: "Kas",
+      priority: "normal",
+      isPinned: false,
+      whenText: "Batas pembayaran: Jum’at, 4 Desember 2026",
+      publishedAt: new Date("2026-11-30T09:00:00+07:00"),
+    },
+    {
+      id: "seed-ann-4",
+      title: "Rapat koordinasi pengurus kelas",
+      body: "Rapat membahas jadwal praktikum pengganti, persiapan UAS/UTS, serta laporan kas bulanan.",
+      category: "Umum",
+      priority: "normal",
+      isPinned: false,
+      whenText: "Sabtu, 5 Desember 2026 · 10.00 - 12.00",
+      place: "Ruang Diskusi Gedung D4",
+      publishedAt: new Date("2026-11-28T10:00:00+07:00"),
+    },
+  ];
+  for (const a of announcements) {
+    await prisma.announcement.upsert({
+      where: { id: a.id },
+      update: {},
+      create: a,
+    });
+  }
+
+  // 12. Agendas (idempoten)
+  const agendas = [
+    {
+      id: "seed-agenda-1",
+      title: "Kelas Pengganti Agama",
+      description: "Perkuliahan daring via Zoom ETHOL.",
+      startAt: new Date("2026-12-03T19:30:00+07:00"),
+      endAt: new Date("2026-12-03T20:30:00+07:00"),
+      location: "Zoom ETHOL",
+      type: "kuliah",
+    },
+    {
+      id: "seed-agenda-2",
+      title: "Technical Meeting LKMM-Pra TD",
+      description: "Wajib mengenakan almamater.",
+      startAt: new Date("2026-12-04T19:30:00+07:00"),
+      endAt: new Date("2026-12-04T20:30:00+07:00"),
+      location: "PAS Lantai 6",
+      type: "kegiatan",
+    },
+  ];
+  for (const ag of agendas) {
+    await prisma.agenda.upsert({
+      where: { id: ag.id },
+      update: {},
+      create: ag,
+    });
+  }
+
+  // 13. KasExpenses (6 item, idempoten)
+  const expenses = [
+    { id: "seed-exp-1", date: new Date("2026-11-18T10:00:00+07:00"), note: "Spidol & penghapus papan tulis", category: "Perlengkapan", amount: 35000, tone: "blue" },
+    { id: "seed-exp-2", date: new Date("2026-11-20T13:00:00+07:00"), note: "Fotokopi modul Matematika", category: "Akademik", amount: 48000, tone: "peach" },
+    { id: "seed-exp-3", date: new Date("2026-11-22T09:00:00+07:00"), note: "Isi ulang galon air kelas", category: "Kebutuhan", amount: 20000, tone: "green" },
+    { id: "seed-exp-4", date: new Date("2026-11-25T16:00:00+07:00"), note: "Konsumsi rapat angkatan", category: "Kegiatan", amount: 75000, tone: "pink" },
+    { id: "seed-exp-5", date: new Date("2026-11-27T11:00:00+07:00"), note: "Cetak spanduk kegiatan", category: "Kegiatan", amount: 30000, tone: "pink" },
+    { id: "seed-exp-6", date: new Date("2026-11-29T14:00:00+07:00"), note: "Kartu ucapan & bingkisan dosen", category: "Kebutuhan", amount: 40000, tone: "green" },
+  ];
+  for (const ex of expenses) {
+    await prisma.kasExpense.upsert({
+      where: { id: ex.id },
+      update: {},
+      create: ex,
+    });
+  }
+
+  // 14. KasPayments deterministik untuk minggu 1-3 (upsert agar idempoten)
+  for (let i = 0; i < studentUsers.length; i++) {
+    const u = studentUsers[i];
+    for (let w = 1; w <= 3; w++) {
+      const idx0 = w - 1;
+      if (i === 13 && idx0 < 2) continue;
+      if (i === 6 && idx0 === 0) continue;
+      const shouldPay = (i * 7 + idx0 * 5 + 3) % 9 !== 0;
+      if (shouldPay) {
+        await prisma.kasPayment.upsert({
+          where: { userId_week: { userId: u.id, week: w } },
+          update: {},
+          create: { userId: u.id, week: w, amount: 5000 },
+        });
+      }
+    }
+  }
+
+  // 15. Notifications awal per user (idempoten via fixed id per user)
+  for (const u of studentUsers) {
+    const baseNotifs = [
+      {
+        id: `seed-notif-1-${u.id}`,
+        title: "Perubahan ruang Praktikum Sistem Digital",
+        body: "Praktikum minggu depan dipindah ke ruang JJ - 303. Mohon bawa modul praktikum dan jas lab.",
+        type: "pengumuman",
+        link: "/pengumuman",
+        isRead: false,
+        isImportant: true,
+        createdAt: new Date("2026-12-01T07:15:00+07:00"),
+      },
+      {
+        id: `seed-notif-2-${u.id}`,
+        title: "Tugas baru: Latihan 6 - 10 Modul Vektor",
+        body: "Dosen Matematika menambahkan tugas baru. Batas pengumpulan Sabtu, 12 Desember 2026.",
+        type: "tugas",
+        link: "/tugas/seed-task-7",
+        isRead: false,
+        isImportant: false,
+        createdAt: new Date("2026-12-01T06:40:00+07:00"),
+      },
+      {
+        id: `seed-notif-3-${u.id}`,
+        title: "Iuran kas minggu ke-3 berjalan",
+        body: "Iuran kas minggu ke-3 sebesar Rp 5.000. Cek rekap terbaru di halaman Kas.",
+        type: "kas",
+        link: "/kas",
+        isRead: false,
+        isImportant: false,
+        createdAt: new Date("2026-11-30T19:00:00+07:00"),
+      },
+      {
+        id: `seed-notif-4-${u.id}`,
+        title: "Selamat datang di Portal Akademik",
+        body: "Atur tema, ukuran teks, dan ganti password awalmu lewat halaman Pengaturan.",
+        type: "sistem",
+        link: "/pengaturan",
+        isRead: true,
+        isImportant: false,
+        createdAt: new Date("2026-11-25T08:00:00+07:00"),
+      },
+    ];
+    for (const n of baseNotifs) {
+      await prisma.notification.upsert({
+        where: { id: n.id },
+        update: {},
+        create: { ...n, userId: u.id },
+      });
+    }
+  }
+
+  // 16. Picket sample (deterministik)
+  for (let i = 0; i < 5; i++) {
+    const u = studentUsers[i % studentUsers.length];
+    const d = new Date(`2026-12-0${i + 1}T07:00:00+07:00`);
+    await prisma.picketDuty.upsert({
+      where: { id: `seed-picket-${i + 1}` },
+      update: {},
+      create: {
+        id: `seed-picket-${i + 1}`,
+        userId: u.id,
+        date: d,
+        shift: i % 2 === 0 ? "pagi" : "siang",
+        area: "kelas",
+        status: "scheduled",
+      },
+    });
+  }
+
+  console.log("Seed selesai (idempoten).");
 }
 
 main()

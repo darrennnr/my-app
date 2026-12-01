@@ -1,115 +1,99 @@
-import { STUDENT_NAME, type CategoryTone } from "./data";
-import { STUDENT_NRP } from "./profile";
-import { pad2 } from "./utils";
+import type { KasDataDto, KasExpenseDto } from "./api-client";
+import type { CategoryTone } from "./data";
+import { formatIndoShortDateWib } from "./dates";
 
-/* ---------- Konfigurasi ---------- */
-export const IURAN = 5000; // per minggu per mahasiswa
-export const WEEKS = 8; // jumlah kolom minggu pada tabel
-export const CURRENT_WEEK = 3; // minggu berjalan (minggu setelahnya belum bisa diisi)
-export const SALDO_AWAL = 50000;
-
-/* ---------- Data dummy ---------- */
-const STUDENT_NAMES = [
-  "Ahmad Fauzan Ramadhan",
-  "Aisyah Putri Maharani",
-  "Bagas Prasetyo",
-  "Citra Dewi Lestari",
-  STUDENT_NAME,
-  "Dimas Ardiansyah",
-  "Eka Nur Fadilah",
-  "Farhan Maulana",
-  "Gita Safitri",
-  "Hafidz Rizqullah",
-  "Indah Permatasari",
-  "Joko Santoso",
-  "Kirana Salsabila",
-  "Lukman Hakim",
-  "Mutiara Azzahra",
-  "Naufal Rizky",
-  "Okta Viana Putri",
-  "Putra Wijaya",
-  "Rina Marlina",
-  "Salsabila Nurul",
-];
-
-export const STUDENTS = STUDENT_NAMES.map((name, i) => ({
-  name,
-  nrp: name === STUDENT_NAME ? STUDENT_NRP : `24116000${pad2(i + 1)}`,
-}));
-
-export type Expense = {
-  id: number;
+export type ExpenseView = {
+  id: string;
   date: string;
+  rawDate: string;
   note: string;
   cat: string;
   tone: CategoryTone;
   amount: number;
 };
 
-export const EXPENSES: Expense[] = [
-  { id: 1, date: "2 Sep 2026", note: "Spidol & penghapus papan tulis", cat: "Perlengkapan", tone: "blue", amount: 35000 },
-  { id: 2, date: "3 Sep 2026", note: "Fotokopi modul Matematika", cat: "Akademik", tone: "peach", amount: 48000 },
-  { id: 3, date: "4 Sep 2026", note: "Isi ulang galon air kelas", cat: "Kebutuhan", tone: "green", amount: 20000 },
-  { id: 4, date: "6 Sep 2026", note: "Konsumsi rapat angkatan", cat: "Kegiatan", tone: "pink", amount: 75000 },
-  { id: 5, date: "8 Sep 2026", note: "Cetak spanduk kegiatan", cat: "Kegiatan", tone: "pink", amount: 30000 },
-  { id: 6, date: "9 Sep 2026", note: "Kartu ucapan & bingkisan dosen", cat: "Kebutuhan", tone: "green", amount: 40000 },
-];
+const VALID_TONES: CategoryTone[] = ["blue", "peach", "pink", "green"];
 
-/* ---------- Status pembayaran ---------- */
-/** paid[indexMahasiswa][indexMinggu] */
-export type PaidMatrix = boolean[][];
+export function mapExpense(dto: KasExpenseDto): ExpenseView {
+  const tone: CategoryTone = VALID_TONES.includes(dto.tone as CategoryTone)
+    ? (dto.tone as CategoryTone)
+    : "blue";
+  return {
+    id: dto.id,
+    date: formatIndoShortDateWib(dto.date),
+    rawDate: dto.date,
+    note: dto.note,
+    cat: dto.category,
+    tone,
+    amount: dto.amount,
+  };
+}
 
-/** Pola awal deterministik (tanpa random supaya aman untuk SSR) */
-export const createInitialPaid = (): PaidMatrix =>
-  STUDENTS.map((_, i) =>
-    Array.from({ length: WEEKS }, (_, w) => {
-      if (w >= CURRENT_WEEK) return false;
-      if (i === 13 && w < 2) return false;
-      if (i === 6 && w === 0) return false;
-      return (i * 7 + w * 5 + 3) % 9 !== 0;
-    })
-  );
+export function summarizeKasData(data: KasDataDto) {
+  const { setting, payments, expenses, users } = data;
+  const totalWeeks = setting.totalWeeks;
+  const currentWeek = setting.currentWeek;
+  const weeklyFee = setting.weeklyFee;
+  const initialBalance = setting.initialBalance;
 
-/* ---------- Perhitungan ---------- */
-export function summarizeKas(paid: PaidMatrix) {
-  const rows = STUDENTS.map((student, index) => {
-    const count = paid[index].filter(Boolean).length;
+  const paidMap = new Map<string, number>();
+  for (const p of payments) {
+    paidMap.set(`${p.userId}:${p.week}`, p.amount);
+  }
+
+  const rows = users.map((student, index) => {
+    const weeksPaid = Array.from({ length: totalWeeks }, (_, idx) => {
+      const w = idx + 1;
+      return paidMap.has(`${student.id}:${w}`);
+    });
+    const paidUpToCurrent = weeksPaid.slice(0, currentWeek).filter(Boolean).length;
+    const total = Array.from({ length: totalWeeks }, (_, idx) => paidMap.get(`${student.id}:${idx + 1}`) ?? 0).reduce(
+      (s, v) => s + v,
+      0
+    );
+    const tunggakan = Math.max(0, (currentWeek - paidUpToCurrent) * weeklyFee);
     return {
-      ...student,
+      id: student.id,
+      name: student.name,
+      nrp: student.nrp || "—",
       index,
-      count,
-      total: count * IURAN,
-      tunggakan: (CURRENT_WEEK - count) * IURAN,
+      weeksPaid,
+      count: paidUpToCurrent,
+      total,
+      tunggakan,
     };
   });
 
-  const perWeek = Array.from({ length: WEEKS }, (_, w) => paid.filter((row) => row[w]).length);
+  const perWeek = Array.from({ length: totalWeeks }, (_, idx) => {
+    const w = idx + 1;
+    return users.filter((u) => paidMap.has(`${u.id}:${w}`)).length;
+  });
+
   const totalIuran = rows.reduce((sum, r) => sum + r.total, 0);
-  const target = STUDENTS.length * CURRENT_WEEK * IURAN;
-  const pemasukan = SALDO_AWAL + totalIuran;
-  const pengeluaran = EXPENSES.reduce((sum, e) => sum + e.amount, 0);
+  const target = users.length * currentWeek * weeklyFee;
+  const pemasukan = initialBalance + totalIuran;
+  const pengeluaran = expenses.reduce((sum, e) => sum + e.amount, 0);
 
   return {
+    setting,
     rows,
     perWeek,
     totalIuran,
     target,
-    tunggakan: target - totalIuran,
+    tunggakan: Math.max(0, target - totalIuran),
     menunggak: rows.filter((r) => r.tunggakan > 0).length,
     pemasukan,
     pengeluaran,
     saldo: pemasukan - pengeluaran,
-    persen: Math.round((totalIuran / target) * 100),
+    persen: target > 0 ? Math.min(100, Math.round((totalIuran / target) * 100)) : 0,
   };
 }
 
-export type KasSummary = ReturnType<typeof summarizeKas>;
-
-/** Pengeluaran beserta sisa kas setelah tiap transaksi */
-export function withRunningBalance(pemasukan: number) {
+export function withRunningBalance(pemasukan: number, expenses: KasExpenseDto[]) {
   let running = pemasukan;
-  return EXPENSES.map((expense) => {
-    running -= expense.amount;
-    return { ...expense, sisa: running };
+  return expenses.map((exp) => {
+    const view = mapExpense(exp);
+    running -= view.amount;
+    return { ...view, sisa: running };
   });
 }

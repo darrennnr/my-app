@@ -17,13 +17,12 @@ import {
 } from "../components/icons";
 import { useNotifications } from "../components/Providers";
 import { Chip, DateLine, PageTitle, Pill, StatCard, StatGrid } from "../components/ui";
-import { relativeDay } from "../lib/announcements";
+import { notifGroupOfWib, relativeDayWib } from "../lib/dates";
 import {
   GROUPS,
   NOTIF_LABEL,
   NOTIF_TONE,
   NOTIF_TYPES,
-  groupOf,
   sortNewest,
   type AppNotification,
   type NotifType,
@@ -54,7 +53,6 @@ type NotifCardProps = {
   onRemove: () => void;
 };
 
-/* ---------- Kartu notifikasi ---------- */
 function NotifCard({ item, onOpen, onToggle, onRemove }: NotifCardProps) {
   const tone = NOTIF_TONE[item.type];
   const Icon = ICONS[item.type];
@@ -82,7 +80,7 @@ function NotifCard({ item, onOpen, onToggle, onRemove }: NotifCardProps) {
             )}
             <span className="with-ico muted">
               <ClockIcon size={16} />
-              {relativeDay(item.day)} · {item.time}
+              {relativeDayWib(item.createdAt)} · {item.time}
             </span>
           </span>
         </span>
@@ -109,7 +107,7 @@ function NotifCard({ item, onOpen, onToggle, onRemove }: NotifCardProps) {
 
 /** Halaman Notifikasi */
 export default function NotifikasiPage() {
-  const { items, hiddenCount, unreadCount, markRead, toggleRead, markAllRead, remove, restore } = useNotifications();
+  const { items, hiddenCount, unreadCount, loading, markRead, toggleRead, markAllRead, remove } = useNotifications();
   const [tab, setTab] = useState<TabKey>("all");
   const [type, setType] = useState<NotifType | "all">("all");
 
@@ -127,6 +125,7 @@ export default function NotifikasiPage() {
       <div className="page-bar">
         <PageTitle icon={<BellIcon size={24} />}>Notifikasi</PageTitle>
         <button
+          type="button"
           className="btn btn-outline btn-add"
           onClick={markAllRead}
           disabled={unreadCount === 0}
@@ -173,40 +172,40 @@ export default function NotifikasiPage() {
         </p>
       )}
 
-      {/* Daftar per hari */}
-      {GROUPS.map((group) => {
-        const list = filtered.filter((n) => groupOf(n.day) === group);
-        if (list.length === 0) return null;
-        return (
-          <section key={group} aria-label={group}>
-            <div className="group-head">
-              <span>{group}</span>
-              <span className="count">{list.length} Notifikasi</span>
-            </div>
-            <div className="notif-grid">
-              {list.map((item) => (
-                <NotifCard
-                  key={item.id}
-                  item={item}
-                  onOpen={() => markRead(item.id)}
-                  onToggle={() => toggleRead(item.id)}
-                  onRemove={() => remove(item.id)}
-                />
-              ))}
-            </div>
-          </section>
-        );
-      })}
+      {loading ? (
+        <p className="empty">Memuat notifikasi...</p>
+      ) : (
+        <>
+          {GROUPS.map((group) => {
+            const list = filtered.filter((n) => notifGroupOfWib(n.createdAt) === group);
+            if (list.length === 0) return null;
+            return (
+              <section key={group} aria-label={group}>
+                <div className="group-head">
+                  <span>{group}</span>
+                  <span className="count">{list.length} Notifikasi</span>
+                </div>
+                <div className="notif-grid">
+                  {list.map((item) => (
+                    <NotifCard
+                      key={item.id}
+                      item={item}
+                      onOpen={() => markRead(item.id)}
+                      onToggle={() => toggleRead(item.id)}
+                      onRemove={() => remove(item.id)}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
 
-      {filtered.length === 0 && (
-        <div className="empty">
-          <p>{items.length === 0 ? "Belum ada notifikasi" : "Tidak ada notifikasi yang cocok"}</p>
-          {items.length === 0 && (
-            <button className="btn btn-outline" style={{ marginTop: "var(--sp-3)" }} onClick={restore}>
-              Muat ulang contoh notifikasi
-            </button>
+          {filtered.length === 0 && (
+            <div className="empty">
+              <p>{items.length === 0 ? "Belum ada notifikasi" : "Tidak ada notifikasi yang cocok"}</p>
+            </div>
           )}
-        </div>
+        </>
       )}
     </AppShell>
   );

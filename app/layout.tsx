@@ -13,7 +13,7 @@ const plex = IBM_Plex_Sans({
 
 export const metadata: Metadata = {
   title: "Portal Akademik",
-  description: "Dummy portal akademik mahasiswa",
+  description: "Portal akademik mahasiswa TRI B 2026",
 };
 
 export const viewport: Viewport = {

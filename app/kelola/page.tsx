@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import AppShell from "../components/AppShell";
 import {
   CalendarIcon,
@@ -13,31 +14,31 @@ import {
   TasksIcon,
   TrashIcon,
 } from "../components/icons";
-import { Chip, DateLine, PageTitle, StatusPill } from "../components/ui";
-import { LECTURERS, TASKS, type CategoryTone, type Materi, type Task, type TaskStatus, type TaskWeek } from "../lib/data";
+import { useSession } from "../components/Providers";
+import { Chip, DateLine, PageTitle } from "../components/ui";
+import {
+  api,
+  type CourseDto,
+  type MaterialFolderDto,
+  type TaskDto,
+} from "../lib/api-client";
+import type { CategoryTone } from "../lib/data";
+import { formatIndoDayDateWib } from "../lib/dates";
 import {
   DAYS,
   MAX_END,
-  SCHEDULE_SEED,
   START_HOUR,
+  formatDbTime,
   formatRange,
   formatTime,
+  mapScheduleDto,
   parseClock,
   type ScheduleEvent,
-  type ScheduleMode,
 } from "../lib/schedule";
-import { nextId, removeItem, resetData, saveItem, useMateri, useSchedule, useTasks } from "../lib/store";
 import { cx } from "../lib/utils";
 import AdminManagement from "./AdminManagement";
 
-/* ---------- Konstanta ---------- */
 type Kind = "schedule" | "tasks" | "materi";
-
-const TABS: { key: Kind; label: string }[] = [
-  { key: "schedule", label: "Jadwal" },
-  { key: "tasks", label: "Tugas" },
-  { key: "materi", label: "Materi" },
-];
 
 const NOUN: Record<Kind, string> = { schedule: "jadwal", tasks: "tugas", materi: "materi" };
 
@@ -48,31 +49,8 @@ const TONES: { value: CategoryTone; label: string }[] = [
   { value: "green", label: "Hijau" },
 ];
 
-const uniqueOptions = (...lists: (string | undefined)[][]) => {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const list of lists) {
-    for (const raw of list) {
-      const val = raw?.trim();
-      if (val && !seen.has(val)) {
-        seen.add(val);
-        out.push(val);
-      }
-    }
-  }
-  return out;
-};
-
-const BASE_COURSES = uniqueOptions(
-  TASKS.map((t) => t.course),
-  SCHEDULE_SEED.map((s) => s.name)
-);
-
-const BASE_LECTURERS = uniqueOptions(Object.values(LECTURERS));
-
 type Errors<T> = Partial<Record<keyof T, string>>;
 
-/* ---------- Komponen bantu ---------- */
 function useEscape(onClose: () => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,18 +61,17 @@ function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
-/** State form: nilai disimpan sebagai string, `field()` menghasilkan props input */
 function useDraft<T extends Record<string, string>>(initial: T) {
   const [draft, setDraft] = useState<T>(initial);
   const field = (key: keyof T & string, error?: string) => ({
     id: `mg-${key}`,
     value: draft[key],
-    onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
       setDraft((prev) => ({ ...prev, [key]: e.target.value }) as T),
     "aria-invalid": error ? true : undefined,
     "aria-describedby": error ? `mg-${key}-err` : undefined,
   });
-  return [draft, field] as const;
+  return [draft, field, setDraft] as const;
 }
 
 function Field({
@@ -130,28 +107,45 @@ function Field({
 function FormModal({
   title,
   submitLabel,
+  busy,
+  serverError,
   onClose,
   onSubmit,
   children,
 }: {
   title: string;
   submitLabel: string;
+  busy?: boolean;
+  serverError?: string;
   onClose: () => void;
   onSubmit: (e: FormEvent) => void;
   children: ReactNode;
 }) {
   useEscape(onClose);
   return (
-    <div className="modal-bg">
-      <form className="modal ann-modal mg-modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={onSubmit} noValidate>
+    <div className="modal-bg" onClick={onClose}>
+      <form
+        className="modal ann-modal mg-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={onSubmit}
+        noValidate
+      >
         <h3>{title}</h3>
+        {serverError && (
+          <p className="field-error" role="alert">
+            {serverError}
+          </p>
+        )}
         <div className="form-grid two">{children}</div>
         <div className="modal-actions">
           <button type="button" className="btn btn-outline" onClick={onClose}>
             Batal
           </button>
-          <button type="submit" className="btn btn-solid">
-            {submitLabel}
+          <button type="submit" className="btn btn-solid" disabled={busy}>
+            {busy ? "Menyimpan..." : submitLabel}
           </button>
         </div>
       </form>
@@ -177,7 +171,13 @@ function ConfirmModal({
   useEscape(onCancel);
   return (
     <div className="modal-bg" onClick={onCancel}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
         <h3>{title}</h3>
         <p className="modal-text">{text}</p>
         <div className="modal-actions">
@@ -224,46 +224,70 @@ function Row({ icon, iconClass, title, meta, tags, onEdit, onDelete }: RowProps)
   );
 }
 
-type FormProps<T> = { item: T | null; onClose: () => void; onDone: (isEdit: boolean) => void };
-
-/* ---------- Form jadwal ---------- */
+/* ---------- Form Jadwal ---------- */
 type ScheduleDraft = {
-  name: string;
+  title: string;
+  courseId: string;
   day: string;
   mode: string;
   start: string;
   end: string;
   room: string;
+  lecturer: string;
   tone: string;
-  task: string;
 };
 
 const toInputTime = (t: number) => formatTime(t).replace(".", ":");
 const fromInputTime = (v: string) => (v ? parseClock(v.replace(":", ".")) : NaN);
 
-function ScheduleForm({ item, onClose, onDone }: FormProps<ScheduleEvent>) {
-  const events = useSchedule();
-  const courseOptions = uniqueOptions(BASE_COURSES, events.map((e) => e.name), [item?.name]);
-  const [draft, field] = useDraft<ScheduleDraft>({
-    name: item?.name ?? "",
+function ScheduleForm({
+  item,
+  events,
+  courses,
+  onClose,
+  onDone,
+}: {
+  item: ScheduleEvent | null;
+  events: ScheduleEvent[];
+  courses: CourseDto[];
+  onClose: () => void;
+  onDone: (isEdit: boolean) => void;
+}) {
+  const [draft, field, setDraft] = useDraft<ScheduleDraft>({
+    title: item?.name ?? "",
+    courseId: item?.courseId ?? "",
     day: String(item?.day ?? 0),
     mode: item?.mode ?? "Luring",
     start: toInputTime(item?.start ?? 8),
     end: toInputTime(item?.end ?? 9 + 40 / 60),
-    room: item?.room ?? "",
+    room: item?.room && item.room !== "—" ? item.room : "",
+    lecturer: item?.lecturer && item.lecturer !== "—" ? item.lecturer : "",
     tone: item?.tone ?? "blue",
-    task: item?.task ?? "none",
   });
   const [errors, setErrors] = useState<Errors<ScheduleDraft>>({});
+  const [serverError, setServerError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const submit = (e: FormEvent) => {
+  const onCourseSelect = (courseId: string) => {
+    const found = courses.find((c) => c.id === courseId);
+    setDraft((prev) => ({
+      ...prev,
+      courseId,
+      title: found ? found.name : prev.title,
+      lecturer: found?.lecturer || prev.lecturer,
+      tone: (found?.color as CategoryTone) || prev.tone,
+    }));
+  };
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setServerError("");
     const found: Errors<ScheduleDraft> = {};
     const day = Number(draft.day);
     const start = fromInputTime(draft.start);
     const end = fromInputTime(draft.end);
 
-    if (!draft.name.trim()) found.name = "Mata kuliah wajib dipilih";
+    if (!draft.title.trim()) found.title = "Nama mata kuliah wajib diisi";
     if (!draft.room.trim()) found.room = "Ruang wajib diisi";
 
     if (Number.isNaN(start)) found.start = "Jam mulai wajib diisi";
@@ -274,38 +298,65 @@ function ScheduleForm({ item, onClose, onDone }: FormProps<ScheduleEvent>) {
     else if (!Number.isNaN(start) && end <= start) found.end = "Jam selesai harus setelah jam mulai";
 
     if (!found.start && !found.end) {
-      const clash = events.find((o) => o.id !== item?.id && o.day === day && start < o.end - 1e-6 && end > o.start + 1e-6);
+      const clash = events.find(
+        (o) => o.id !== item?.id && o.day === day && start < o.end - 1e-6 && end > o.start + 1e-6
+      );
       if (clash) found.end = `Bentrok dengan ${clash.name} (${formatRange(clash.start, clash.end)})`;
     }
 
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    saveItem("schedule", {
-      id: item?.id ?? `e${Date.now().toString(36)}`,
-      day,
-      name: draft.name.trim(),
-      start,
-      end,
+    setBusy(true);
+    const payload = {
+      title: draft.title.trim(),
+      courseId: draft.courseId || null,
+      dayOfWeek: day + 1,
+      startTime: formatDbTime(start),
+      endTime: formatDbTime(end),
       room: draft.room.trim(),
-      mode: draft.mode as ScheduleMode,
-      tone: draft.tone as CategoryTone,
-      task: draft.task === "none" ? undefined : (draft.task as TaskStatus),
-    });
+      lecturer: draft.lecturer.trim() || null,
+      mode: draft.mode,
+      color: draft.tone,
+    };
+    const res = item
+      ? await api.schedule.update(item.id, payload)
+      : await api.schedule.create(payload);
+    setBusy(false);
+
+    if (!res.ok) {
+      setServerError(res.error);
+      return;
+    }
     onDone(Boolean(item));
   };
 
   return (
-    <FormModal title={item ? "Ubah jadwal" : "Tambah jadwal"} submitLabel={item ? "Simpan" : "Tambah"} onClose={onClose} onSubmit={submit}>
-      <Field name="name" label="Mata kuliah" error={errors.name} wide>
-        <select className="input" autoFocus {...field("name", errors.name)}>
-          <option value="">Pilih mata kuliah</option>
-          {courseOptions.map((c) => (
-            <option key={c} value={c}>
-              {c}
+    <FormModal
+      title={item ? "Ubah jadwal" : "Tambah jadwal"}
+      submitLabel={item ? "Simpan" : "Tambah"}
+      busy={busy}
+      serverError={serverError}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <Field name="courseId" label="Mata kuliah (dari katalog)" wide>
+        <select
+          id="mg-courseId"
+          className="input"
+          value={draft.courseId}
+          onChange={(e) => onCourseSelect(e.target.value)}
+        >
+          <option value="">Pilih atau isi manual di bawah</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.code} · {c.name}
             </option>
           ))}
         </select>
+      </Field>
+      <Field name="title" label="Judul mata kuliah" error={errors.title} wide>
+        <input className="input" placeholder="Contoh: Matematika" {...field("title", errors.title)} />
       </Field>
       <Field name="day" label="Hari">
         <select className="input" {...field("day")}>
@@ -340,221 +391,303 @@ function ScheduleForm({ item, onClose, onDone }: FormProps<ScheduleEvent>) {
           ))}
         </select>
       </Field>
-      <Field name="task" label="Penanda tugas" wide>
-        <select className="input" {...field("task")}>
-          <option value="none">Tidak ada tugas</option>
-          <option value="bad">1 tugas, belum selesai</option>
-          <option value="ok">1 tugas, sudah selesai</option>
-        </select>
+      <Field name="lecturer" label="Dosen (opsional)" wide>
+        <input className="input" placeholder="Nama dosen pengampu" {...field("lecturer")} />
       </Field>
     </FormModal>
   );
 }
 
-/* ---------- Form tugas ---------- */
+/* ---------- Form Tugas ---------- */
 type TaskDraft = {
   title: string;
-  course: string;
+  courseId: string;
   dosen: string;
-  opened: string;
-  due: string;
-  daysLeft: string;
-  week: string;
+  dueAt: string;
+  fileName: string;
+  description: string;
   status: string;
-  file: string;
 };
 
-function TaskForm({ item, onClose, onDone }: FormProps<Task>) {
-  const tasks = useTasks();
-  const schedule = useSchedule();
-  const materi = useMateri();
-  const courseOptions = uniqueOptions(
-    BASE_COURSES,
-    schedule.map((e) => e.name),
-    tasks.map((t) => t.course),
-    [item?.course]
-  );
-  const dosenOptions = uniqueOptions(
-    BASE_LECTURERS,
-    tasks.map((t) => t.dosen),
-    materi.map((m) => m.dosen),
-    [item?.dosen]
-  );
-  const [draft, field] = useDraft<TaskDraft>({
+function toDateTimeLocalWib(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date(Date.now() + 3 * 86_400_000);
+  if (Number.isNaN(d.getTime())) return "";
+  const wibMs = d.getTime() + 7 * 60 * 60 * 1000;
+  return new Date(wibMs).toISOString().slice(0, 16);
+}
+
+function TaskForm({
+  item,
+  courses,
+  onClose,
+  onDone,
+}: {
+  item: TaskDto | null;
+  courses: CourseDto[];
+  onClose: () => void;
+  onDone: (isEdit: boolean) => void;
+}) {
+  const [draft, field, setDraft] = useDraft<TaskDraft>({
     title: item?.title ?? "",
-    course: item?.course ?? "",
+    courseId: item?.courseId ?? "",
     dosen: item?.dosen ?? "",
-    opened: item?.opened ?? "9 September 2026",
-    due: item?.due ?? "",
-    daysLeft: String(item?.daysLeft ?? 7),
-    week: item?.week ?? "now",
-    status: item?.status ?? "bad",
-    file: item?.file ?? "",
+    dueAt: toDateTimeLocalWib(item?.dueAt),
+    fileName: item?.fileName ?? "",
+    description: item?.description ?? "",
+    status: item?.status ?? "open",
   });
   const [errors, setErrors] = useState<Errors<TaskDraft>>({});
+  const [serverError, setServerError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const submit = (e: FormEvent) => {
+  const onCourseSelect = (courseId: string) => {
+    const found = courses.find((c) => c.id === courseId);
+    setDraft((prev) => ({
+      ...prev,
+      courseId,
+      dosen: found?.lecturer || prev.dosen,
+    }));
+  };
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setServerError("");
     const found: Errors<TaskDraft> = {};
     if (!draft.title.trim()) found.title = "Judul tugas wajib diisi";
-    if (!draft.course.trim()) found.course = "Mata kuliah wajib dipilih";
-    if (!draft.dosen.trim()) found.dosen = "Dosen wajib dipilih";
-    if (!draft.opened.trim()) found.opened = "Tanggal dibuka wajib diisi";
-    if (!draft.due.trim()) found.due = "Batas pengumpulan wajib diisi";
-    if (!/^-?\d+$/.test(draft.daysLeft.trim())) found.daysLeft = "Isi dengan bilangan bulat";
-
+    if (!draft.dueAt.trim()) found.dueAt = "Tenggat waktu wajib diisi";
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    saveItem("tasks", {
-      id: item?.id ?? nextId(tasks),
+    setBusy(true);
+    const payload = {
       title: draft.title.trim(),
-      course: draft.course.trim(),
-      dosen: draft.dosen.trim(),
-      opened: draft.opened.trim(),
-      due: draft.due.trim(),
-      daysLeft: Number(draft.daysLeft),
-      file: draft.file.trim() || "Lampiran.pdf",
-      status: draft.status as TaskStatus,
-      week: draft.week as TaskWeek,
-    });
+      courseId: draft.courseId || null,
+      dosen: draft.dosen.trim() || null,
+      dueAt: draft.dueAt,
+      fileName: draft.fileName.trim() || "Lampiran.pdf",
+      description: draft.description.trim() || null,
+      status: draft.status,
+    };
+    const res = item
+      ? await api.tasks.update(item.id, payload)
+      : await api.tasks.create(payload);
+    setBusy(false);
+
+    if (!res.ok) {
+      setServerError(res.error);
+      return;
+    }
     onDone(Boolean(item));
   };
 
   return (
-    <FormModal title={item ? "Ubah tugas" : "Tambah tugas"} submitLabel={item ? "Simpan" : "Tambah"} onClose={onClose} onSubmit={submit}>
+    <FormModal
+      title={item ? "Ubah tugas" : "Tambah tugas"}
+      submitLabel={item ? "Simpan" : "Tambah"}
+      busy={busy}
+      serverError={serverError}
+      onClose={onClose}
+      onSubmit={submit}
+    >
       <Field name="title" label="Judul tugas" error={errors.title} wide>
         <input className="input" autoFocus placeholder="Contoh: Latihan 1 - 5 Modul Matriks" {...field("title", errors.title)} />
       </Field>
-      <Field name="course" label="Mata kuliah" error={errors.course}>
-        <select className="input" {...field("course", errors.course)}>
-          <option value="">Pilih mata kuliah</option>
-          {courseOptions.map((c) => (
-            <option key={c} value={c}>
-              {c}
+      <Field name="courseId" label="Mata kuliah">
+        <select
+          id="mg-courseId"
+          className="input"
+          value={draft.courseId}
+          onChange={(e) => onCourseSelect(e.target.value)}
+        >
+          <option value="">Umum / Lainnya</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
             </option>
           ))}
         </select>
       </Field>
-      <Field name="dosen" label="Dosen" error={errors.dosen}>
-        <select className="input" {...field("dosen", errors.dosen)}>
-          <option value="">Pilih dosen</option>
-          {dosenOptions.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
+      <Field name="dosen" label="Dosen">
+        <input className="input" placeholder="Nama dosen" {...field("dosen")} />
       </Field>
-      <Field name="opened" label="Dibuka" error={errors.opened} hint="Contoh: 9 September 2026">
-        <input className="input" {...field("opened", errors.opened)} />
+      <Field name="dueAt" label="Batas pengumpulan (WIB)" error={errors.dueAt}>
+        <input className="input" type="datetime-local" {...field("dueAt", errors.dueAt)} />
       </Field>
-      <Field name="due" label="Batas pengumpulan" error={errors.due} hint="Contoh: Senin, 14 September">
-        <input className="input" {...field("due", errors.due)} />
-      </Field>
-      <Field name="daysLeft" label="Sisa hari" error={errors.daysLeft}>
-        <input className="input" inputMode="numeric" {...field("daysLeft", errors.daysLeft)} />
-      </Field>
-      <Field name="week" label="Kelompok">
-        <select className="input" {...field("week")}>
-          <option value="now">Minggu ini</option>
-          <option value="next">Minggu depan</option>
-        </select>
-      </Field>
-      <Field name="status" label="Status">
+      <Field name="status" label="Status tugas">
         <select className="input" {...field("status")}>
-          <option value="bad">Belum</option>
-          <option value="ok">Selesai</option>
+          <option value="open">Dibuka</option>
+          <option value="closed">Ditutup</option>
         </select>
       </Field>
-      <Field name="file" label="Nama berkas lampiran" hint="Kosongkan untuk memakai “Lampiran.pdf”">
-        <input className="input" placeholder="Contoh: Soal_Matriks.pdf" {...field("file")} />
+      <Field name="fileName" label="Nama berkas lampiran" wide hint="Kosongkan untuk memakai “Lampiran.pdf”">
+        <input className="input" placeholder="Contoh: Soal_Matriks.pdf" {...field("fileName")} />
+      </Field>
+      <Field name="description" label="Deskripsi / instruksi" wide>
+        <textarea className="ann-input" rows={3} {...field("description")} />
       </Field>
     </FormModal>
   );
 }
 
-/* ---------- Form materi ---------- */
-type MateriDraft = { title: string; dosen: string; count: string };
+/* ---------- Form Folder Materi ---------- */
+type MateriDraft = { title: string; dosen: string; courseId: string; semester: string };
 
-function MateriForm({ item, onClose, onDone }: FormProps<Materi>) {
-  const materi = useMateri();
-  const tasks = useTasks();
-  const dosenOptions = uniqueOptions(
-    BASE_LECTURERS,
-    tasks.map((t) => t.dosen),
-    materi.map((m) => m.dosen),
-    [item?.dosen]
-  );
-  const [draft, field] = useDraft<MateriDraft>({
+function MateriForm({
+  item,
+  courses,
+  onClose,
+  onDone,
+}: {
+  item: MaterialFolderDto | null;
+  courses: CourseDto[];
+  onClose: () => void;
+  onDone: (isEdit: boolean) => void;
+}) {
+  const [draft, field, setDraft] = useDraft<MateriDraft>({
     title: item?.title ?? "",
     dosen: item?.dosen ?? "",
-    count: String(item?.count ?? 0),
+    courseId: item?.courseId ?? "",
+    semester: item?.semester ?? "Semester 1",
   });
   const [errors, setErrors] = useState<Errors<MateriDraft>>({});
+  const [serverError, setServerError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const submit = (e: FormEvent) => {
+  const onCourseSelect = (courseId: string) => {
+    const found = courses.find((c) => c.id === courseId);
+    setDraft((prev) => ({
+      ...prev,
+      courseId,
+      dosen: found?.lecturer || prev.dosen,
+    }));
+  };
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setServerError("");
     const found: Errors<MateriDraft> = {};
-    if (!draft.title.trim()) found.title = "Judul materi wajib diisi";
-    if (!draft.dosen.trim()) found.dosen = "Dosen wajib dipilih";
-    if (!/^\d+$/.test(draft.count.trim())) found.count = "Isi dengan bilangan bulat 0 atau lebih";
-
+    if (!draft.title.trim()) found.title = "Judul folder materi wajib diisi";
+    if (!draft.dosen.trim()) found.dosen = "Nama dosen wajib diisi";
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
-    saveItem("materi", {
-      id: item?.id ?? nextId(materi),
+    setBusy(true);
+    const payload = {
       title: draft.title.trim(),
       dosen: draft.dosen.trim(),
-      count: Number(draft.count),
-    });
+      courseId: draft.courseId || null,
+      semester: draft.semester.trim() || "Semester 1",
+    };
+    const res = item
+      ? await api.materials.updateFolder(item.id, payload)
+      : await api.materials.createFolder(payload);
+    setBusy(false);
+
+    if (!res.ok) {
+      setServerError(res.error);
+      return;
+    }
     onDone(Boolean(item));
   };
 
   return (
-    <FormModal title={item ? "Ubah materi" : "Tambah materi"} submitLabel={item ? "Simpan" : "Tambah"} onClose={onClose} onSubmit={submit}>
-      <Field name="title" label="Judul materi" error={errors.title} wide>
-        <input className="input" autoFocus placeholder="Contoh: Matematika - 12" {...field("title", errors.title)} />
+    <FormModal
+      title={item ? "Ubah folder materi" : "Tambah folder materi"}
+      submitLabel={item ? "Simpan" : "Tambah"}
+      busy={busy}
+      serverError={serverError}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <Field name="title" label="Judul folder materi" error={errors.title} wide>
+        <input className="input" autoFocus placeholder="Contoh: Matematika - Pertemuan 3" {...field("title", errors.title)} />
       </Field>
-      <Field name="dosen" label="Dosen" error={errors.dosen}>
-        <select className="input" {...field("dosen", errors.dosen)}>
-          <option value="">Pilih dosen</option>
-          {dosenOptions.map((d) => (
-            <option key={d} value={d}>
-              {d}
+      <Field name="courseId" label="Mata kuliah">
+        <select
+          id="mg-courseId"
+          className="input"
+          value={draft.courseId}
+          onChange={(e) => onCourseSelect(e.target.value)}
+        >
+          <option value="">Umum / Lainnya</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
             </option>
           ))}
         </select>
       </Field>
-      <Field name="count" label="Jumlah materi" error={errors.count}>
-        <input className="input" inputMode="numeric" {...field("count", errors.count)} />
+      <Field name="semester" label="Semester">
+        <input className="input" {...field("semester")} />
+      </Field>
+      <Field name="dosen" label="Dosen" error={errors.dosen} wide>
+        <input className="input" placeholder="Nama dosen" {...field("dosen", errors.dosen)} />
       </Field>
     </FormModal>
   );
 }
 
 /* ---------- Halaman ---------- */
-type ConfirmState = { title: string; text: string; label: string; danger?: boolean; run: () => void };
+type ConfirmState = { title: string; text: string; label: string; danger?: boolean; run: () => Promise<void> };
 
-/** Halaman Kelola data: CRUD jadwal, tugas, dan materi */
 export default function KelolaPage() {
-  const schedule = useSchedule();
-  const tasks = useTasks();
-  const materi = useMateri();
+  const { loading: sessionLoading, hasPermission } = useSession();
+
+  const canSchedule = hasPermission("schedule.manage");
+  const canTasks = hasPermission("task.manage");
+  const canMateri = hasPermission("material.manage");
+  const canAdmin = hasPermission(["user.manage", "agenda.manage"]);
+
+  const availableTabs = useMemo(() => {
+    const t: { key: Kind; label: string }[] = [];
+    if (canSchedule) t.push({ key: "schedule", label: "Jadwal" });
+    if (canTasks) t.push({ key: "tasks", label: "Tugas" });
+    if (canMateri) t.push({ key: "materi", label: "Materi" });
+    return t;
+  }, [canSchedule, canTasks, canMateri]);
 
   const [tab, setTab] = useState<Kind>("schedule");
+  const [schedule, setSchedule] = useState<ScheduleEvent[]>([]);
+  const [tasks, setTasks] = useState<TaskDto[]>([]);
+  const [materi, setMateri] = useState<MaterialFolderDto[]>([]);
+  const [courses, setCourses] = useState<CourseDto[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const [query, setQuery] = useState("");
-  const [editor, setEditor] = useState<{ kind: Kind; id: string | number | null } | null>(null);
+  const [editor, setEditor] = useState<{ kind: Kind; id: string | null } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (message: string) => {
+  useEffect(() => {
+    if (availableTabs.length > 0 && !availableTabs.some((t) => t.key === tab)) {
+      setTab(availableTabs[0].key);
+    }
+  }, [availableTabs, tab]);
+
+  const showToast = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 2600);
-  };
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    const [sRes, tRes, mRes, cRes] = await Promise.all([
+      api.schedule.list(),
+      api.tasks.list(),
+      api.materials.list(),
+      api.courses.list(),
+    ]);
+    if (sRes.ok) setSchedule(sRes.data.map(mapScheduleDto));
+    if (tRes.ok) setTasks(tRes.data);
+    if (mRes.ok) setMateri(mRes.data);
+    if (cRes.ok) setCourses(cRes.data);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
 
   useEffect(() => {
     return () => {
@@ -565,46 +698,69 @@ export default function KelolaPage() {
   const closeEditor = () => setEditor(null);
   const done = (isEdit: boolean) => {
     setEditor(null);
+    void loadAll();
     showToast(isEdit ? "Perubahan disimpan" : "Data ditambahkan");
   };
 
-  const askDelete = (kind: Kind, id: string | number, label: string) =>
+  const askDelete = (kind: Kind, id: string, label: string) =>
     setConfirm({
       title: "Hapus data?",
-      text: `“${label}” akan dihapus dan tidak bisa dikembalikan.`,
+      text: `“${label}” akan dihapus dari database dan tidak bisa dikembalikan.`,
       label: "Hapus",
       danger: true,
-      run: () => {
-        removeItem(kind, id);
-        showToast("Data dihapus");
+      run: async () => {
+        const res =
+          kind === "schedule"
+            ? await api.schedule.remove(id)
+            : kind === "tasks"
+              ? await api.tasks.remove(id)
+              : await api.materials.removeFolder(id);
+        if (!res.ok) {
+          showToast(res.error || "Gagal menghapus data");
+        } else {
+          await loadAll();
+          showToast("Data dihapus");
+        }
       },
     });
 
-  const askReset = () =>
-    setConfirm({
-      title: "Kembalikan data contoh?",
-      text: "Semua jadwal, tugas, dan materi akan dikembalikan ke data awal. Perubahanmu hilang.",
-      label: "Kembalikan",
-      danger: true,
-      run: () => {
-        resetData();
-        showToast("Data dikembalikan ke contoh");
-      },
-    });
+  if (sessionLoading) {
+    return (
+      <AppShell>
+        <DateLine />
+        <PageTitle icon={<ManageIcon size={24} />}>Kelola data</PageTitle>
+        <p className="empty">Memeriksa hak akses...</p>
+      </AppShell>
+    );
+  }
 
-  const changeTab = (next: Kind) => {
-    setTab(next);
-    setQuery("");
-  };
+  if (availableTabs.length === 0 && !canAdmin) {
+    return (
+      <AppShell>
+        <DateLine />
+        <div className="state-page">
+          <div className="state-code" aria-hidden>
+            403
+          </div>
+          <h2>Akses dibatasi</h2>
+          <p>Halaman ini hanya tersedia untuk pengurus kelas atau administrator yang memiliki izin pengelolaan data.</p>
+          <div className="act-row">
+            <Link href="/dashboard" className="btn btn-solid">
+              Ke beranda
+            </Link>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
 
-  /* ---------- Filter ---------- */
   const term = query.trim().toLowerCase();
   const match = (text: string) => !term || text.toLowerCase().includes(term);
 
   const scheduleRows = schedule
     .filter((e) => match(`${e.name} ${e.room} ${DAYS[e.day]}`))
     .sort((a, b) => a.day - b.day || a.start - b.start);
-  const taskRows = tasks.filter((t) => match(`${t.title} ${t.course} ${t.dosen}`));
+  const taskRows = tasks.filter((t) => match(`${t.title} ${t.course?.name || ""} ${t.dosen || ""}`));
   const materiRows = materi.filter((m) => match(`${m.title} ${m.dosen}`));
 
   const count = tab === "schedule" ? scheduleRows.length : tab === "tasks" ? taskRows.length : materiRows.length;
@@ -613,145 +769,145 @@ export default function KelolaPage() {
     <AppShell>
       <DateLine />
       <PageTitle icon={<ManageIcon size={24} />}>Kelola data</PageTitle>
-      <p className="hint">
-        Tambah, ubah, dan hapus jadwal, tugas, dan materi. Perubahan tampil di seluruh halaman dan tersimpan di perangkat ini.
+      <p className="hint" style={{ marginBottom: "var(--sp-4)" }}>
+        Tambah, ubah, dan hapus data kelas secara langsung di database portal.
       </p>
 
-      <AdminManagement />
+      <AdminManagement onToast={showToast} />
 
-      <div className="tabs" role="tablist" aria-label="Jenis data">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            role="tab"
-            aria-selected={tab === t.key}
-            className={cx("tab", tab === t.key && "on")}
-            onClick={() => changeTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="mg-bar">
-        <div className="search">
-          <SearchIcon size={22} />
-          <input
-            placeholder={`Cari ${NOUN[tab]}`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label={`Cari ${NOUN[tab]}`}
-          />
-        </div>
-        <button className="btn btn-solid" onClick={() => setEditor({ kind: tab, id: null })}>
-          <PlusIcon size={18} />
-          Tambah {NOUN[tab]}
-        </button>
-      </div>
-
-      <div className="group-head">
-        <span>Daftar {NOUN[tab]}</span>
-        <span className="count">{count} Data</span>
-      </div>
-
-      {count === 0 ? (
-        <p className="empty">{term ? "Data tidak ditemukan" : `Belum ada data ${NOUN[tab]}`}</p>
-      ) : (
-        <div className="mg-grid">
-          {tab === "schedule" &&
-            scheduleRows.map((e) => (
-              <Row
-                key={e.id}
-                icon={<CalendarIcon size={22} />}
-                iconClass={`c-${e.tone}`}
-                title={e.name}
-                meta={`${DAYS[e.day]} · ${formatRange(e.start, e.end)} · ${e.room}`}
-                tags={
-                  <>
-                    <Chip small>{e.mode}</Chip>
-                    {e.task && (
-                      <span className="with-ico muted">
-                        <i className={cx("dot", e.task)} />1 Tugas
-                      </span>
-                    )}
-                  </>
-                }
-                onEdit={() => setEditor({ kind: "schedule", id: e.id })}
-                onDelete={() => askDelete("schedule", e.id, e.name)}
-              />
+      {availableTabs.length > 0 && (
+        <>
+          <div className="tabs" role="tablist" aria-label="Jenis data">
+            {availableTabs.map((t) => (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={tab === t.key}
+                className={cx("tab", tab === t.key && "on")}
+                onClick={() => {
+                  setTab(t.key);
+                  setQuery("");
+                }}
+              >
+                {t.label}
+              </button>
             ))}
+          </div>
 
-          {tab === "tasks" &&
-            taskRows.map((t) => (
-              <Row
-                key={t.id}
-                icon={<TasksIcon size={22} />}
-                iconClass="tone-accent"
-                title={t.title}
-                meta={`${t.course} · ${t.dosen}`}
-                tags={
-                  <>
-                    <StatusPill status={t.status} small />
-                    <Chip small>{t.week === "now" ? "Minggu ini" : "Minggu depan"}</Chip>
-                    <span className="with-ico muted">
-                      <ClockIcon size={16} />
-                      {t.due}
-                    </span>
-                  </>
-                }
-                onEdit={() => setEditor({ kind: "tasks", id: t.id })}
-                onDelete={() => askDelete("tasks", t.id, t.title)}
+          <div className="mg-bar">
+            <div className="search">
+              <SearchIcon size={22} />
+              <input
+                placeholder={`Cari ${NOUN[tab]}`}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label={`Cari ${NOUN[tab]}`}
               />
-            ))}
+            </div>
+            <button type="button" className="btn btn-solid" onClick={() => setEditor({ kind: tab, id: null })}>
+              <PlusIcon size={18} />
+              Tambah {NOUN[tab]}
+            </button>
+          </div>
 
-          {tab === "materi" &&
-            materiRows.map((m) => (
-              <Row
-                key={m.id}
-                icon={<FolderOpenIcon size={22} />}
-                iconClass="tone-accent"
-                title={m.title}
-                meta={m.dosen}
-                tags={<Chip small>{m.count} Materi</Chip>}
-                onEdit={() => setEditor({ kind: "materi", id: m.id })}
-                onDelete={() => askDelete("materi", m.id, m.title)}
-              />
-            ))}
-        </div>
+          <div className="group-head">
+            <span>Daftar {NOUN[tab]}</span>
+            <span className="count">{count} Data</span>
+          </div>
+
+          {loading ? (
+            <p className="empty">Memuat data...</p>
+          ) : count === 0 ? (
+            <p className="empty">{term ? "Data tidak ditemukan" : `Belum ada data ${NOUN[tab]}`}</p>
+          ) : (
+            <div className="mg-grid">
+              {tab === "schedule" &&
+                scheduleRows.map((e) => (
+                  <Row
+                    key={e.id}
+                    icon={<CalendarIcon size={22} />}
+                    iconClass={`c-${e.tone}`}
+                    title={e.name}
+                    meta={`${DAYS[e.day]} · ${formatRange(e.start, e.end)} · ${e.room}`}
+                    tags={<Chip small>{e.mode}</Chip>}
+                    onEdit={() => setEditor({ kind: "schedule", id: e.id })}
+                    onDelete={() => askDelete("schedule", e.id, e.name)}
+                  />
+                ))}
+
+              {tab === "tasks" &&
+                taskRows.map((t) => (
+                  <Row
+                    key={t.id}
+                    icon={<TasksIcon size={22} />}
+                    iconClass="tone-accent"
+                    title={t.title}
+                    meta={`${t.course?.name || "Umum"} · ${t.dosen || "—"}`}
+                    tags={
+                      <>
+                        <Chip small tone={t.status === "open" ? "blue" : "peach"}>
+                          {t.status === "open" ? "Dibuka" : "Ditutup"}
+                        </Chip>
+                        <span className="with-ico muted">
+                          <ClockIcon size={16} />
+                          {formatIndoDayDateWib(t.dueAt)}
+                        </span>
+                      </>
+                    }
+                    onEdit={() => setEditor({ kind: "tasks", id: t.id })}
+                    onDelete={() => askDelete("tasks", t.id, t.title)}
+                  />
+                ))}
+
+              {tab === "materi" &&
+                materiRows.map((m) => (
+                  <Row
+                    key={m.id}
+                    icon={<FolderOpenIcon size={22} />}
+                    iconClass="tone-accent"
+                    title={m.title}
+                    meta={m.dosen}
+                    tags={
+                      <>
+                        <Chip small>{m.count} Berkas</Chip>
+                        <Link href={`/materi/${m.id}`} className="inline-link" style={{ fontSize: "var(--fs-xs)" }}>
+                          Kelola berkas
+                        </Link>
+                      </>
+                    }
+                    onEdit={() => setEditor({ kind: "materi", id: m.id })}
+                    onDelete={() => askDelete("materi", m.id, m.title)}
+                  />
+                ))}
+            </div>
+          )}
+        </>
       )}
 
-
-      <div className="card mg-reset">
-        <div className="set-text">
-          <div className="set-title">Data contoh</div>
-          <p className="set-desc">Kembalikan jadwal, tugas, dan materi ke data awal aplikasi.</p>
-        </div>
-        <button className="btn btn-outline" onClick={askReset}>
-          Kembalikan data contoh
-        </button>
-      </div>
-
-      {/* Form */}
       {editor?.kind === "schedule" && (
         <ScheduleForm
-          key={String(editor.id ?? "new")}
+          key={editor.id ?? "new-sched"}
           item={schedule.find((e) => e.id === editor.id) ?? null}
+          events={schedule}
+          courses={courses}
           onClose={closeEditor}
           onDone={done}
         />
       )}
       {editor?.kind === "tasks" && (
         <TaskForm
-          key={String(editor.id ?? "new")}
+          key={editor.id ?? "new-task"}
           item={tasks.find((t) => t.id === editor.id) ?? null}
+          courses={courses}
           onClose={closeEditor}
           onDone={done}
         />
       )}
       {editor?.kind === "materi" && (
         <MateriForm
-          key={String(editor.id ?? "new")}
+          key={editor.id ?? "new-materi"}
           item={materi.find((m) => m.id === editor.id) ?? null}
+          courses={courses}
           onClose={closeEditor}
           onDone={done}
         />
@@ -765,8 +921,9 @@ export default function KelolaPage() {
           danger={confirm.danger}
           onCancel={() => setConfirm(null)}
           onConfirm={() => {
-            confirm.run();
+            const fn = confirm.run;
             setConfirm(null);
+            void fn();
           }}
         />
       )}

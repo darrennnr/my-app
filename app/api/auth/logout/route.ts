@@ -1,7 +1,13 @@
+import { NextRequest } from "next/server";
 import { destroySession } from "@/app/lib/server/auth";
-import { jsonOk } from "@/app/lib/server/api";
+import { assertSameOrigin, handleApiError, jsonOk } from "@/app/lib/server/api";
 
-export async function POST() {
-  await destroySession();
-  return jsonOk({ message: "Logged out" });
+export async function POST(req: NextRequest) {
+  try {
+    assertSameOrigin(req);
+    await destroySession();
+    return jsonOk({ message: "Logged out" });
+  } catch (err) {
+    return handleApiError(err);
+  }
 }

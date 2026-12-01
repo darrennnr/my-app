@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import AppShell from "../../components/AppShell";
 import {
   DocIcon,
-  DotsIcon,
   DownloadIcon,
   FileArchiveIcon,
   FileImageIcon,
@@ -15,14 +14,16 @@ import {
   GridIcon,
   ListIcon,
   SearchIcon,
+  TrashIcon,
   UploadIcon,
 } from "../../components/icons";
+import { useSession } from "../../components/Providers";
 import { Chip, DateLine, PageTitle } from "../../components/ui";
-import { useHydrated, useMateri } from "../../lib/store";
+import { api, type MaterialFileDto, type MaterialFolderDetailDto } from "../../lib/api-client";
+import { formatIndoShortDateWib } from "../../lib/dates";
 import { cx } from "../../lib/utils";
 
 type FileKind = "folder" | "pdf" | "doc" | "img" | "zip";
-type FileItem = { id: string; name: string; kind: FileKind; info: string; date: string };
 type ViewMode = "list" | "grid";
 
 const KIND_LABEL: Record<FileKind, string> = {
@@ -33,18 +34,19 @@ const KIND_LABEL: Record<FileKind, string> = {
   zip: "Arsip",
 };
 
-const ITEMS: FileItem[] = [
-  { id: "f1", name: "Pertemuan 1 - Matriks", kind: "folder", info: "4 berkas", date: "9 Sep 2026" },
-  { id: "f2", name: "Pertemuan 2 - Determinan", kind: "folder", info: "5 berkas", date: "8 Sep 2026" },
-  { id: "f3", name: "Latihan & Pembahasan", kind: "folder", info: "6 berkas", date: "2 Sep 2026" },
-  { id: "x1", name: "Modul Determinan dan Matriks.pdf", kind: "pdf", info: "2.4 MB", date: "9 Sep 2026" },
-  { id: "x2", name: "Slide Pertemuan 1.pptx", kind: "doc", info: "4.1 MB", date: "9 Sep 2026" },
-  { id: "x3", name: "Contoh Soal Determinan.pdf", kind: "pdf", info: "820 KB", date: "8 Sep 2026" },
-  { id: "x4", name: "Tabel Matriks.xlsx", kind: "doc", info: "310 KB", date: "5 Sep 2026" },
-  { id: "x5", name: "Foto Papan Tulis.jpg", kind: "img", info: "1.8 MB", date: "3 Sep 2026" },
-  { id: "x6", name: "Arsip Latihan.zip", kind: "zip", info: "6.2 MB", date: "2 Sep 2026" },
-  { id: "x7", name: "Rangkuman Minggu 1.docx", kind: "doc", info: "96 KB", date: "1 Sep 2026" },
-];
+function detectKind(fileName: string): FileKind {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".pdf")) return "pdf";
+  if (/\.(png|jpe?g|gif|webp)$/.test(lower)) return "img";
+  if (/\.(zip|rar|7z|tar|gz)$/.test(lower)) return "zip";
+  return "doc";
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 function KindIcon({ kind, size = 22 }: { kind: FileKind; size?: number }) {
   if (kind === "folder") return <FolderOpenIcon size={size} />;
@@ -58,35 +60,135 @@ function KindIcon({ kind, size = 22 }: { kind: FileKind; size?: number }) {
 export default function MateriFolderPage() {
   const params = useParams<{ id: string }>();
   const rawId = Array.isArray(params?.id) ? params.id[0] : params?.id;
-  const materi = useMateri();
-  const ready = useHydrated();
-  const folder = materi.find((m) => String(m.id) === rawId);
+  const { hasPermission } = useSession();
+  const canManage = hasPermission("material.manage");
 
+  const [folder, setFolder] = useState<MaterialFolderDetailDto | null>(null);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<ViewMode>("list");
 
-  const list = useMemo(
-    () => ITEMS.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase())),
-    [query]
-  );
+  const [showUpload, setShowUpload] = useState(false);
+  const [title, setTitle] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [fileKind, setFileKind] = useState<FileKind>("pdf");
+  const [fileSize, setFileSize] = useState("250 KB");
+  const [category, setCategory] = useState("Modul");
+  const [fileContent, setFileContent] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadFolder = useCallback(async () => {
+    if (!rawId) return;
+    const res = await api.materials.getFolder(rawId);
+    if (res.ok) setFolder(res.data);
+    else setFolder(null);
+    setLoading(false);
+  }, [rawId]);
+
+  useEffect(() => {
+    void loadFolder();
+  }, [loadFolder]);
+
+  useEffect(() => {
+    if (!showUpload) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowUpload(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showUpload]);
+
+  const list = useMemo(() => {
+    if (!folder) return [];
+    const term = query.trim().toLowerCase();
+    return folder.materials.filter(
+      (item) =>
+        item.title.toLowerCase().includes(term) ||
+        (item.fileName || "").toLowerCase().includes(term)
+    );
+  }, [folder, query]);
+
+  const onFilePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError("");
+    setFileName(file.name);
+    if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ""));
+    setFileKind(detectKind(file.name));
+    setFileSize(formatBytes(file.size));
+
+    if (file.size <= 900_000) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") setFileContent(reader.result);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setFileContent(null);
+      setError("Berkas melebihi 900 KB; metadata disimpan tanpa isi biner penuh.");
+    }
+  };
+
+  const handleUpload = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!folder || !title.trim()) return;
+    setBusy(true);
+    setError("");
+    const res = await api.materials.addFile(folder.id, {
+      title: title.trim(),
+      fileName: fileName.trim() || `${title.trim()}.pdf`,
+      fileKind,
+      fileSize: fileSize.trim() || "120 KB",
+      category: category.trim() || "Materi",
+      fileContent,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error || "Gagal mengunggah berkas");
+      return;
+    }
+    setShowUpload(false);
+    setTitle("");
+    setFileName("");
+    setFileContent(null);
+    await loadFolder();
+  };
+
+  const handleDeleteFile = async (item: MaterialFileDto) => {
+    if (!folder) return;
+    const res = await api.materials.removeFile(folder.id, item.id);
+    if (res.ok) await loadFolder();
+  };
+
+  const downloadFile = (fileId: string) => {
+    window.location.href = `/api/materials/file/${encodeURIComponent(fileId)}/download`;
+  };
+
+  if (loading) {
+    return (
+      <AppShell showSettings={false}>
+        <DateLine />
+        <p className="empty">Memuat folder materi...</p>
+      </AppShell>
+    );
+  }
 
   if (!folder) {
     return (
       <AppShell showSettings={false}>
-        {ready && (
-          <div className="state-page">
-            <div className="state-code" aria-hidden>
-              404
-            </div>
-            <h2>Folder tidak ditemukan</h2>
-            <p>Folder materi ini mungkin sudah dihapus. Kembali ke daftar materi untuk memilih folder lain.</p>
-            <div className="act-row">
-              <Link href="/materi" className="btn btn-solid">
-                Ke daftar materi
-              </Link>
-            </div>
+        <div className="state-page">
+          <div className="state-code" aria-hidden>
+            404
           </div>
-        )}
+          <h2>Folder tidak ditemukan</h2>
+          <p>Folder materi ini mungkin sudah dihapus. Kembali ke daftar materi untuk memilih folder lain.</p>
+          <div className="act-row">
+            <Link href="/materi" className="btn btn-solid">
+              Ke daftar materi
+            </Link>
+          </div>
+        </div>
       </AppShell>
     );
   }
@@ -110,24 +212,25 @@ export default function MateriFolderPage() {
         <div className="meta">
           <p>{folder.dosen}</p>
           <div className="meta-chips">
-            <Chip small>{folder.count} Berkas</Chip>
-            <Chip small tone="peach">
-              3 Folder
-            </Chip>
+            <Chip small>{folder.materials.length} Berkas</Chip>
             <Chip small tone="blue">
-              Semester 1
+              {folder.semester}
             </Chip>
-            <Chip small tone="green">
-              1.2 GB
-            </Chip>
+            {folder.course && (
+              <Chip small tone="green">
+                {folder.course.code}
+              </Chip>
+            )}
           </div>
         </div>
-        <div className="act-row">
-          <button className="btn btn-solid">
-            <UploadIcon size={18} />
-            Unggah Berkas
-          </button>
-        </div>
+        {canManage && (
+          <div className="act-row">
+            <button type="button" className="btn btn-solid" onClick={() => setShowUpload(true)}>
+              <UploadIcon size={18} />
+              Unggah Berkas
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="fm-toolbar">
@@ -164,44 +267,136 @@ export default function MateriFolderPage() {
       </div>
 
       {list.length === 0 ? (
-        <p className="empty">Berkas tidak ditemukan</p>
+        <p className="empty">Belum ada berkas di folder ini</p>
       ) : view === "list" ? (
         <div className="card fm-card">
           {list.map((item) => (
             <div className="fm-row" key={item.id}>
-              <div className={`fm-ico ${item.kind}`}>
-                <KindIcon kind={item.kind} />
+              <div className={`fm-ico ${item.fileKind}`}>
+                <KindIcon kind={item.fileKind} />
               </div>
               <div className="nm">
-                <div className="t">{item.name}</div>
+                <div className="t">{item.title}</div>
                 <div className="sub">
-                  {KIND_LABEL[item.kind]} · {item.info} · Diubah {item.date}
+                  {KIND_LABEL[item.fileKind]} · {item.fileSize || "—"} · Diunggah {formatIndoShortDateWib(item.createdAt)}
                 </div>
               </div>
-              <button className="btn-ghost" aria-label={`Unduh ${item.name}`}>
+              <button
+                type="button"
+                className="btn-ghost"
+                aria-label={`Unduh ${item.title}`}
+                onClick={() => downloadFile(item.id)}
+              >
                 <DownloadIcon size={18} />
               </button>
-              <button className="btn-ghost" aria-label={`Aksi lain untuk ${item.name}`}>
-                <DotsIcon size={20} />
-              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  className="btn-ghost danger"
+                  aria-label={`Hapus ${item.title}`}
+                  onClick={() => handleDeleteFile(item)}
+                >
+                  <TrashIcon size={18} />
+                </button>
+              )}
             </div>
           ))}
         </div>
       ) : (
         <div className="fm-grid">
           {list.map((item) => (
-            <div className="card fm-tile" key={item.id}>
-              <div className={`fm-ico ${item.kind}`}>
-                <KindIcon kind={item.kind} size={24} />
+            <button
+              type="button"
+              className="card fm-tile"
+              key={item.id}
+              onClick={() => downloadFile(item.id)}
+              style={{ textAlign: "left" }}
+            >
+              <div className={`fm-ico ${item.fileKind}`}>
+                <KindIcon kind={item.fileKind} size={24} />
               </div>
               <div>
-                <div className="t">{item.name}</div>
+                <div className="t">{item.title}</div>
                 <div className="s">
-                  {KIND_LABEL[item.kind]} · {item.info}
+                  {KIND_LABEL[item.fileKind]} · {item.fileSize || "—"}
                 </div>
               </div>
-            </div>
+            </button>
           ))}
+        </div>
+      )}
+
+      {showUpload && (
+        <div className="modal-bg" onClick={() => setShowUpload(false)}>
+          <form
+            className="modal ann-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Unggah berkas materi"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleUpload}
+          >
+            <h3>Unggah berkas materi</h3>
+            {error && <p className="field-error" role="alert">{error}</p>}
+            <div className="form-field">
+              <label htmlFor="mat-file">Pilih berkas (opsional, maks 900 KB)</label>
+              <input id="mat-file" type="file" className="input" onChange={onFilePick} />
+            </div>
+            <div className="form-field">
+              <label htmlFor="mat-title">Judul berkas</label>
+              <input
+                id="mat-title"
+                className="input"
+                required
+                placeholder="Contoh: Slide Pertemuan 3"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="mat-fname">Nama berkas</label>
+              <input
+                id="mat-fname"
+                className="input"
+                placeholder="Contoh: Slide_Pertemuan_3.pdf"
+                value={fileName}
+                onChange={(e) => setFileName(e.target.value)}
+              />
+            </div>
+            <div className="form-grid two">
+              <div className="form-field">
+                <label htmlFor="mat-kind">Jenis</label>
+                <select
+                  id="mat-kind"
+                  className="input"
+                  value={fileKind}
+                  onChange={(e) => setFileKind(e.target.value as FileKind)}
+                >
+                  <option value="pdf">PDF</option>
+                  <option value="doc">Dokumen</option>
+                  <option value="img">Gambar</option>
+                  <option value="zip">Arsip</option>
+                </select>
+              </div>
+              <div className="form-field">
+                <label htmlFor="mat-cat">Kategori</label>
+                <input
+                  id="mat-cat"
+                  className="input"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setShowUpload(false)}>
+                Batal
+              </button>
+              <button type="submit" className="btn btn-solid" disabled={busy || !title.trim()}>
+                {busy ? "Menyimpan..." : "Simpan"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </AppShell>
