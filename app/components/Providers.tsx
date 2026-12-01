@@ -257,17 +257,8 @@ function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   useEffect(() => {
-    let active = true;
-    void api.me().then((res) => {
-      if (!active) return;
-      if (res.ok) setUser(res.data.user);
-      else setUser(null);
-      setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+    void refresh();
+  }, [refresh]);
 
   const patchLocal = useCallback(
     (match: (n: AppNotification) => boolean, changes: (n: AppNotification) => Partial<AppNotification>) =>
