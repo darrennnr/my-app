@@ -21,7 +21,7 @@ export type Preferences = {
 };
 
 export const DEFAULT_PREFS: Preferences = {
-  theme: "system",
+  theme: "light",
   fontScale: "md",
   highContrast: false,
   reduceMotion: false,
@@ -137,7 +137,7 @@ export const applyPrefs = (el: HTMLElement, prefs: Preferences, theme: ResolvedT
 export const initScript = `(function(){try{
 var d=document.documentElement,p={};
 try{p=JSON.parse(localStorage.getItem("${PREFS_KEY}")||"{}")||{}}catch(e){}
-var t=p.theme||"system";
+var t=p.theme||"light";
 if(t==="system")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
 d.dataset.theme=t;
 d.dataset.font=p.fontScale||"md";

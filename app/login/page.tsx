@@ -1,16 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-import { EyeIcon, EyeOffIcon, LockIcon, MoonIcon, SunIcon, UserOutlineIcon } from "../components/icons";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { EyeIcon, EyeOffIcon, MoonIcon, SunIcon } from "../components/icons";
 import { usePreferences, useSession } from "../components/Providers";
 import { BrandMark } from "../components/ui";
 import { api } from "../lib/api-client";
-import { color } from "../lib/theme";
+import { CLASS_NAME } from "../lib/data";
 import { pad2 } from "../lib/utils";
 
 const formatClock = (date: Date) =>
   `${pad2(date.getHours())}.${pad2(date.getMinutes())}.${pad2(date.getSeconds())}`;
+
+type FieldErrors = { identifier?: string; password?: string };
 
 /** Halaman 2: Login */
 export default function LoginPage() {
@@ -21,9 +23,13 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState("--.--.--");
+  const identifierRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const isDark = resolvedTheme === "dark";
 
   useEffect(() => {
@@ -33,20 +39,42 @@ export default function LoginPage() {
     return () => clearInterval(timer);
   }, []);
 
+  const checkCapsLock = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Event dari autofill tidak selalu punya getModifierState
+    setCapsLock(e.getModifierState?.("CapsLock") ?? false);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError("");
+    if (busy) return;
+
     const idTrim = identifier.trim();
-    if (!idTrim || !password) {
-      setError("Email / NRP dan password wajib diisi.");
+    const nextErrors: FieldErrors = {
+      identifier: idTrim ? undefined : "Isi email atau NRP kamu.",
+      password: password ? undefined : "Isi password kamu.",
+    };
+    setError("");
+    setFieldErrors(nextErrors);
+    if (nextErrors.identifier) {
+      identifierRef.current?.focus();
+      return;
+    }
+    if (nextErrors.password) {
+      passwordRef.current?.focus();
       return;
     }
 
     setBusy(true);
     const res = await api.login(idTrim, password);
     if (!res.ok) {
-      setError(res.error || "Gagal masuk. Periksa kembali akunmu.");
+      // Tanpa status berarti permintaan tidak sampai ke server
+      setError(
+        res.status
+          ? res.error || "Gagal masuk. Periksa kembali akunmu."
+          : "Tidak bisa terhubung ke server. Periksa koneksimu, lalu coba lagi."
+      );
       setBusy(false);
+      if (res.status === 401) passwordRef.current?.select();
       return;
     }
 
@@ -66,77 +94,108 @@ export default function LoginPage() {
           type="button"
           className="icon-btn"
           aria-label={isDark ? "Beralih ke mode terang" : "Beralih ke mode gelap"}
-          aria-pressed={isDark}
+          title={isDark ? "Mode terang" : "Mode gelap"}
           onClick={toggleTheme}
         >
-          {isDark ? <SunIcon size={28} /> : <MoonIcon size={28} />}
+          {isDark ? <SunIcon size={22} /> : <MoonIcon size={22} />}
         </button>
       </div>
 
-      <svg className="waves" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden>
-        <path className="wave-1" d="M0 120C60 60 110 80 160 150c60 90 150 110 260 120 100 10 130 60 160 150 20 50 40 60 420 80V500H0Z" />
-        <path className="wave-2" d="M0 250c80-60 150-40 190 40 40 90 40 150 130 200 90 50 180 10 280 10H0Z" />
-        <path className="wave-3" d="M0 330c60-30 110 0 140 60 30 70 60 110 140 140H0Z" />
-        <path className="wave-4" d="M420 500c140-60 280-70 400-60 100 8 130 20 180 10v50Z" />
-      </svg>
+      <main className="login-main">
+        <section className="login-sheet" aria-labelledby="login-title">
+          <BrandMark />
+          <h1 id="login-title">Masuk</h1>
+          <p className="login-lead">Pakai email atau NRP yang terdaftar di kelas {CLASS_NAME}.</p>
 
-      <div className="login-main">
-        <BrandMark />
-        <div className="divider" />
+          {/* method="post": password tidak ikut ke URL bila form terkirim sebelum halaman siap */}
+          <form className="login-form" method="post" onSubmit={handleSubmit} noValidate>
+            {error && (
+              <div role="alert" className="login-error">
+                {error}
+              </div>
+            )}
 
-        <form className="login-form" onSubmit={handleSubmit} noValidate>
-          {error && (
-            <div
-              role="alert"
-              style={{
-                padding: "10px 14px",
-                borderRadius: "var(--r-sm)",
-                background: color("bad-soft"),
-                color: color("bad-ink"),
-                fontSize: "var(--fs-sm)",
-                fontWeight: 500,
-              }}
-            >
-              {error}
+            <div className="form-field">
+              <label htmlFor="login-id">Email atau NRP</label>
+              <input
+                ref={identifierRef}
+                id="login-id"
+                name="username"
+                className="input"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="next"
+                value={identifier}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
+                }}
+                readOnly={busy}
+                aria-invalid={fieldErrors.identifier ? true : undefined}
+                aria-describedby={fieldErrors.identifier ? "login-id-error" : undefined}
+              />
+              {fieldErrors.identifier && (
+                <p id="login-id-error" className="field-error">
+                  {fieldErrors.identifier}
+                </p>
+              )}
             </div>
-          )}
 
-          <label className="field">
-            <UserOutlineIcon size={32} />
-            <input
-              type="text"
-              placeholder="Email / NRP"
-              autoComplete="username"
-              aria-label="Email atau NRP"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              disabled={busy}
-            />
-          </label>
-          <label className="field">
-            <LockIcon size={32} />
-            <input
-              type={showPassword ? "text" : "password"}
-              placeholder="Password"
-              autoComplete="current-password"
-              aria-label="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={busy}
-            />
-            <button
-              type="button"
-              aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
-              onClick={() => setShowPassword((v) => !v)}
-            >
-              {showPassword ? <EyeOffIcon size={28} /> : <EyeIcon size={28} />}
+            <div className="form-field">
+              <label htmlFor="login-pw">Password</label>
+              <div className="input-wrap">
+                <input
+                  ref={passwordRef}
+                  id="login-pw"
+                  name="password"
+                  className="input"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                  }}
+                  onKeyDown={checkCapsLock}
+                  onKeyUp={checkCapsLock}
+                  onBlur={() => setCapsLock(false)}
+                  readOnly={busy}
+                  aria-invalid={fieldErrors.password ? true : undefined}
+                  aria-describedby={fieldErrors.password ? "login-pw-error" : undefined}
+                />
+                <button
+                  type="button"
+                  className="input-toggle"
+                  aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                  aria-controls="login-pw"
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
+                </button>
+              </div>
+              {fieldErrors.password && (
+                <p id="login-pw-error" className="field-error">
+                  {fieldErrors.password}
+                </p>
+              )}
+              <p className="field-hint" aria-live="polite">
+                {capsLock ? "Caps Lock sedang aktif." : ""}
+              </p>
+            </div>
+
+            <button type="submit" className="btn btn-solid btn-lg btn-block" disabled={busy}>
+              {busy ? "Memproses..." : "Masuk"}
             </button>
-          </label>
-          <button type="submit" className="btn btn-solid btn-lg" disabled={busy}>
-            {busy ? "Memproses..." : "Masuk"}
-          </button>
-        </form>
-      </div>
+          </form>
+        </section>
+      </main>
     </div>
   );
 }

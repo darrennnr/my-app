@@ -19,7 +19,8 @@ export async function GET() {
       }
     }
     return jsonOk({
-      theme: pref?.theme ?? "system",
+      // null = akun belum punya preferensi, jadi pilihan di perangkat (default terang) dipertahankan
+      theme: pref?.theme ?? null,
       locale: pref?.locale ?? "id",
       notifyTask: pref?.notifyTask ?? true,
       notifyKas: pref?.notifyKas ?? true,
@@ -71,7 +72,7 @@ export async function PUT(req: NextRequest) {
       },
       create: {
         userId: session.id,
-        theme: body.theme ?? "system",
+        theme: body.theme ?? "light",
         locale: body.locale ?? "id",
         notifyTask: body.notifyTask ?? true,
         notifyKas: body.notifyKas ?? true,

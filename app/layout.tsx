@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk, Young_Serif } from "next/font/google";
 import Providers from "./components/Providers";
 import { initScript } from "./lib/preferences";
-import { colors, darkColors, themeCss } from "./lib/theme";
+import { colors, themeCss } from "./lib/theme";
 import "./globals.css";
 
 /* Teks: grotesk humanis yang tetap terbaca di ukuran kecil */
@@ -28,10 +28,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: colors.surface },
-    { media: "(prefers-color-scheme: dark)", color: darkColors.surface ?? colors.surface },
-  ],
+  // Tema default terang, jadi warna bilah browser tidak mengikuti tema perangkat
+  themeColor: colors.surface,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
