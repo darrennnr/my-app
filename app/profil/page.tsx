@@ -137,22 +137,6 @@ export default function ProfilPage() {
               </div>
             ))}
           </div>
-
-          <div className="card prof-card">
-            <SectionTitle>
-              <UserOutlineIcon size={20} />
-              Kontak & minat
-            </SectionTitle>
-            {personalRows.map((row) => (
-              <div className="info-row" key={row.k}>
-                <span className="k">
-                  {row.icon}
-                  {row.k}
-                </span>
-                <span className="v">{row.v}</span>
-              </div>
-            ))}
-          </div>
         </div>
 
         <section className="card prof-card" aria-labelledby="roster-title">
