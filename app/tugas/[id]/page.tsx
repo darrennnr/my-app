@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AppShell from "../../components/AppShell";
 import {
   ArrowLeftIcon,
@@ -14,7 +14,6 @@ import {
   DownloadIcon,
   FilePdfIcon,
   TasksIcon,
-  UploadIcon,
 } from "../../components/icons";
 import { Chip, DateLine, PageTitle, SectionTitle, StatusPill } from "../../components/ui";
 import { api, type TaskDto } from "../../lib/api-client";
@@ -33,9 +32,6 @@ export default function TugasDetailPage() {
   const [task, setTask] = useState<TaskDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [showSubmit, setShowSubmit] = useState(false);
-  const [fileName, setFileName] = useState("");
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -44,8 +40,6 @@ export default function TugasDetailPage() {
     const res = await api.tasks.get(rawId);
     if (res.ok) {
       setTask(res.data);
-      setFileName(res.data.myFileName || "");
-      setNote(res.data.myNote || "");
     } else {
       setTask(null);
     }
@@ -55,15 +49,6 @@ export default function TugasDetailPage() {
   useEffect(() => {
     void loadTask();
   }, [loadTask]);
-
-  useEffect(() => {
-    if (!showSubmit) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowSubmit(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [showSubmit]);
 
   if (loading) {
     return (
@@ -98,7 +83,7 @@ export default function TugasDetailPage() {
   const openedLabel = task.openedAt ? formatIndoDateWib(task.openedAt) : "—";
   const diffDays = daysDiffWib(new Date(task.dueAt));
   const dueText = isDone
-    ? "Sudah dikumpulkan"
+    ? "Sudah selesai"
     : diffDays > 0
       ? `Sisa ${diffDays} hari lagi`
       : diffDays === 0
@@ -109,33 +94,15 @@ export default function TugasDetailPage() {
   const dosenName = task.dosen || task.course?.lecturer || "—";
   const sksLabel = `${task.course?.sks ?? 3} SKS`;
 
-  const onSelectFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (f) setFileName(f.name);
-  };
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleMarkDone = async () => {
     setError("");
     setBusy(true);
-    const res = await api.tasks.submit(task.id, {
-      status: "done",
-      fileName: fileName.trim() || "Tugas_Dikumpulkan.pdf",
-      note: note.trim() || null,
-    });
+    const res = await api.tasks.submit(task.id, { status: "done" });
     setBusy(false);
     if (!res.ok) {
-      setError(res.error || "Gagal mengumpulkan tugas");
+      setError(res.error || "Gagal menandai tugas selesai");
       return;
     }
-    setShowSubmit(false);
-    await loadTask();
-  };
-
-  const handleUndoSubmit = async () => {
-    setBusy(true);
-    await api.tasks.submit(task.id, { status: "pending" });
-    setBusy(false);
     await loadTask();
   };
 
@@ -210,17 +177,9 @@ export default function TugasDetailPage() {
                 <div className="info-row">
                   <span className="k">
                     <ClockIcon size={16} />
-                    Batas pengumpulan
+                    Tenggat
                   </span>
                   <span className="v">{deadline}</span>
-                </div>
-                <div className="info-row">
-                  <span className="k">Format berkas</span>
-                  <span className="v">PDF (maks. 10 MB)</span>
-                </div>
-                <div className="info-row">
-                  <span className="k">Pengumpulan</span>
-                  <span className="v">Melalui halaman ini</span>
                 </div>
               </div>
             </div>
@@ -234,14 +193,10 @@ export default function TugasDetailPage() {
             </div>
 
             <div className="act-row">
-              {!isDone ? (
-                <button type="button" className="btn btn-solid" onClick={() => setShowSubmit(true)}>
-                  <UploadIcon size={18} />
-                  Kumpulkan Tugas
-                </button>
-              ) : (
-                <button type="button" className="btn btn-outline" disabled={busy} onClick={handleUndoSubmit}>
-                  Batalkan Pengumpulan
+              {!isDone && (
+                <button type="button" className="btn btn-solid" disabled={busy} onClick={handleMarkDone}>
+                  <CheckIcon size={18} />
+                  {busy ? "Menyimpan..." : "Tandai Selesai"}
                 </button>
               )}
               <button type="button" className="btn btn-outline" onClick={downloadAttachment}>
@@ -249,6 +204,11 @@ export default function TugasDetailPage() {
                 Unduh Lampiran
               </button>
             </div>
+            {error && (
+              <p className="field-error" role="alert">
+                {error}
+              </p>
+            )}
           </div>
 
           {/* Kolom kanan */}
@@ -272,7 +232,7 @@ export default function TugasDetailPage() {
                         ? task.title
                         : page === 2
                           ? `Petunjuk: ${courseName}`
-                          : `Format Pengumpulan · Halaman ${page}`}
+                          : `Lampiran · Halaman ${page}`}
                     </div>
                     <div className="ln h" style={{ width: `${page === 1 ? 68 : page === 2 ? 82 : 54}%` }} />
                     <div className="ln" style={{ width: `${page === 2 ? 60 : 38}%` }} />
@@ -310,15 +270,11 @@ export default function TugasDetailPage() {
             </div>
 
             <div>
-              <SectionTitle>Riwayat pengumpulan</SectionTitle>
+              <SectionTitle>Status tugas</SectionTitle>
               <div className="soft">
                 <div className="info-row">
                   <span className="k">Status</span>
-                  <span className="v">{isDone ? "Sudah dikumpulkan" : "Belum dikumpulkan"}</span>
-                </div>
-                <div className="info-row">
-                  <span className="k">Berkas</span>
-                  <span className="v">{isDone ? task.myFileName || "Tugas_Dikumpulkan.pdf" : "—"}</span>
+                  <span className="v">{isDone ? "Selesai" : "Belum selesai"}</span>
                 </div>
                 <div className="info-row">
                   <span className="k">Terakhir diubah</span>
@@ -327,62 +283,13 @@ export default function TugasDetailPage() {
               </div>
               <p className="muted" style={{ marginTop: "var(--sp-3)", fontSize: "var(--fs-md)" }}>
                 {isDone
-                  ? task.myNote || "Berkasmu sudah tercatat di sistem untuk tugas ini."
-                  : "Belum ada berkas yang kamu kumpulkan untuk tugas ini."}
+                  ? "Tugas ini sudah kamu tandai selesai."
+                  : "Tandai tugas ini selesai setelah kamu mengerjakannya."}
               </p>
             </div>
           </div>
         </div>
       </div>
-
-      {showSubmit && (
-        <div className="modal-bg" onClick={() => setShowSubmit(false)}>
-          <form
-            className="modal ann-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Kumpulkan tugas"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleSubmit}
-          >
-            <h3>Kumpulkan tugas</h3>
-            {error && <p className="field-error" role="alert">{error}</p>}
-            <div className="form-field">
-              <label htmlFor="sub-file">Pilih berkas (PDF / dokumen)</label>
-              <input id="sub-file" type="file" className="input" onChange={onSelectFile} />
-            </div>
-            <div className="form-field">
-              <label htmlFor="sub-name">Nama berkas</label>
-              <input
-                id="sub-name"
-                className="input"
-                placeholder="Contoh: Jawaban_Matriks_NRP.pdf"
-                value={fileName}
-                onChange={(e) => setFileName(e.target.value)}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="sub-note">Catatan (opsional)</label>
-              <textarea
-                id="sub-note"
-                className="ann-input"
-                rows={3}
-                placeholder="Catatan tambahan untuk dosen / PJ"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-outline" onClick={() => setShowSubmit(false)}>
-                Batal
-              </button>
-              <button type="submit" className="btn btn-solid" disabled={busy}>
-                {busy ? "Mengirim..." : "Kirim Tugas"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </AppShell>
   );
 }

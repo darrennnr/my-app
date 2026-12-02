@@ -59,7 +59,7 @@ export async function POST(
       update: {
         status: body.status,
         submittedAt: isDone ? new Date() : null,
-        fileName: body.fileName ?? (isDone ? "Tugas_Dikumpulkan.pdf" : null),
+        fileName: body.fileName ?? null,
         note: body.note ?? null,
       },
       create: {
@@ -67,7 +67,7 @@ export async function POST(
         userId: session.id,
         status: body.status,
         submittedAt: isDone ? new Date() : null,
-        fileName: body.fileName ?? (isDone ? "Tugas_Dikumpulkan.pdf" : null),
+        fileName: body.fileName ?? null,
         note: body.note ?? null,
       },
     });
