@@ -89,34 +89,177 @@ const LECTURERS = {
   konsep: "Hendro Wibowo, S.Kom., M.T.",
 };
 
-const STUDENTS = [
-  { name: "Ahmad Fauzan Ramadhan", nrp: "2411600001", email: "ahmad@student.local" },
-  { name: "Aisyah Putri Maharani", nrp: "2411600002", email: "aisyah@student.local" },
-  { name: "Bagas Prasetyo", nrp: "2411600003", email: "bagas@student.local" },
-  { name: "Citra Dewi Lestari", nrp: "2411600004", email: "citra@student.local", role: "SEKRETARIS" },
-  { name: "Darren Aditya Pratama", nrp: "3124500012", email: "darren@student.local", role: "KETUA_KELAS" },
-  { name: "Dimas Ardiansyah", nrp: "2411600006", email: "dimas@student.local" },
-  { name: "Eka Nur Fadilah", nrp: "2411600007", email: "eka@student.local" },
-  { name: "Farhan Maulana", nrp: "2411600008", email: "farhan@student.local" },
-  { name: "Gita Safitri", nrp: "2411600009", email: "gita@student.local" },
-  { name: "Hafidz Rizqullah", nrp: "2411600010", email: "hafidz@student.local" },
-  { name: "Indah Permatasari", nrp: "2411600011", email: "indah@student.local" },
-  { name: "Joko Santoso", nrp: "2411600012", email: "joko@student.local" },
-  { name: "Kirana Salsabila", nrp: "2411600013", email: "kirana@student.local" },
-  { name: "Lukman Hakim", nrp: "2411600014", email: "lukman@student.local" },
-  { name: "Mutiara Azzahra", nrp: "2411600015", email: "mutiara@student.local" },
-  { name: "Naufal Rizky", nrp: "2411600016", email: "naufal@student.local" },
-  { name: "Okta Viana Putri", nrp: "2411600017", email: "okta@student.local" },
-  { name: "Putra Wijaya", nrp: "2411600018", email: "putra@student.local" },
-  { name: "Rina Marlina", nrp: "2411600019", email: "rina@student.local" },
-  { name: "Salsabila Nurul", nrp: "2411600020", email: "salsa@student.local", role: "BENDAHARA" },
+type SeedStudent = {
+  name: string;
+  nrp: string;
+  email: string;
+  roles: string[];
+};
+
+const STUDENTS: SeedStudent[] = [
+  {
+    nrp: "2426600031",
+    name: "Fauzan Supriyadi",
+    email: "fauzan@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600032",
+    name: "Elang Triwicaksana",
+    email: "elang@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600033",
+    name: "Danang Naufal Destian",
+    email: "danang@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600034",
+    name: "Christiano Marthinus Bagaskara",
+    email: "christiano@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600035",
+    name: "Fadhil Surya Permadi",
+    email: "fadhil@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600036",
+    name: "Nezha Putri Syahbila",
+    email: "nezha@student.local",
+    roles: ["BENDAHARA"],
+  },
+  {
+    nrp: "2426600037",
+    name: "Iqbal Maulana",
+    email: "iqbal@student.local",
+    roles: ["KETUA_KELAS"],
+  },
+  {
+    nrp: "2426600038",
+    name: "Wenda Rian Faizin",
+    email: "wenda@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600039",
+    name: "Darren Pramanta Narendra",
+    email: "darren@student.local",
+    roles: ["ADMIN", "MAHASISWA"],
+  },
+  {
+    nrp: "2426600040",
+    name: "Mochammad Raka Maulana",
+    email: "raka@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600041",
+    name: "Luthfiyanah Ulfah Tsabitah",
+    email: "luthfiyanah@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600042",
+    name: "Jessica Amanda Putri",
+    email: "jessica@student.local",
+    roles: ["BENDAHARA"],
+  },
+  {
+    nrp: "2426600043",
+    name: "Rully Bagus Ocktavian",
+    email: "rully@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600044",
+    name: "Addina Nafilatil Khusna",
+    email: "addina@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600045",
+    name: "Aylin Hilwana Zahira Tan",
+    email: "aylin@student.local",
+    roles: ["SEKRETARIS"],
+  },
+  {
+    nrp: "2426600046",
+    name: "Ahmad Riki Afiqoh Rasyad",
+    email: "riki@student.local",
+    roles: ["SEKRETARIS"],
+  },
+  {
+    nrp: "2426600047",
+    name: "Ardan Chaesani Al Fahrizi",
+    email: "ardan@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600048",
+    name: "Rizky Benediktus",
+    email: "rizky@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600049",
+    name: "Khadijah Ayu Khumaira",
+    email: "khadijah@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600050",
+    name: "Rasya Wafiuddin Muazzam",
+    email: "rasya@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600051",
+    name: "Fikri Chanif Rosyadi",
+    email: "fikri@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600052",
+    name: "Fawwaz Abdul Ghani",
+    email: "fawwaz@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600053",
+    name: "Mutiara Salsabila",
+    email: "mutiara@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600054",
+    name: "Azzam Bachtiar Ramadhan",
+    email: "azzam@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600055",
+    name: "Alif Wicaksono",
+    email: "alif@student.local",
+    roles: ["MAHASISWA"],
+  },
+  {
+    nrp: "2426600056",
+    name: "Wira Indarto",
+    email: "wira@student.local",
+    roles: ["MAHASISWA"],
+  },
 ];
 
 async function main() {
   const adminPass = process.env.ADMIN_PASSWORD?.trim();
   if (!adminPass || adminPass.length < 8) {
     throw new Error(
-      "ADMIN_PASSWORD wajib diatur di .env / environment (minimal 8 karakter) sebelum menjalankan seed."
+      "ADMIN_PASSWORD wajib diatur di .env / environment (minimal 8 karakter) sebelum menjalankan seed.",
     );
   }
 
@@ -156,7 +299,9 @@ async function main() {
   }
 
   // 3. Admin user (jangan menimpa password/role jika sudah ada, kecuali dibuat baru)
-  const existingAdmin = await prisma.user.findUnique({ where: { email: "admin@portal.local" } });
+  const existingAdmin = await prisma.user.findUnique({
+    where: { email: "admin@portal.local" },
+  });
   if (!existingAdmin) {
     const adminHash = await bcrypt.hash(adminPass, 12);
     const admin = await prisma.user.create({
@@ -182,7 +327,9 @@ async function main() {
     let user = await prisma.user.findUnique({ where: { email: s.email } });
     if (!user) {
       const nrpTaken = await prisma.user.findUnique({ where: { nrp: s.nrp } });
-      const safeNrp = nrpTaken ? `24116009${String(idx + 1).padStart(2, "0")}` : s.nrp;
+      const safeNrp = nrpTaken
+        ? `24116009${String(idx + 1).padStart(2, "0")}`
+        : s.nrp;
       const isDarren = s.email === "darren@student.local";
       user = await prisma.user.create({
         data: {
@@ -192,7 +339,7 @@ async function main() {
           nickname: s.name.split(" ")[0],
           passwordHash: await bcrypt.hash(safeNrp, 12),
           mustChangePassword: true,
-          studyProgram: "Teknologi Rekayasa Informatika",
+          studyProgram: "Teknologi Rekayasa Internet",
           faculty: "Vokasi",
           batch: "2026",
           advisor: LECTURERS.math,
@@ -204,12 +351,11 @@ async function main() {
           social: isDarren ? "@darren.ap" : null,
         },
       });
-      await prisma.userRole.create({
-        data: {
-          userId: user.id,
-          roleId: roleMap[s.role ?? "MAHASISWA"],
-        },
-      });
+      for (const roleName of s.roles) {
+        await prisma.userRole.create({
+          data: { userId: user.id, roleId: roleMap[roleName] },
+        });
+      }
     }
     studentUsers.push({ id: user.id, nrp: user.nrp ?? s.nrp, name: user.name });
   }
@@ -243,23 +389,94 @@ async function main() {
 
   // 7. Courses
   const coursesData = [
-    { code: "MAT101", name: "Matematika", lecturer: LECTURERS.math, color: "blue", sks: 3 },
-    { code: "SIS101", name: "Sistem Digital", lecturer: LECTURERS.digital, color: "blue", sks: 3 },
-    { code: "KON101", name: "Konsep Teknologi", lecturer: LECTURERS.konsep, color: "blue", sks: 2 },
-    { code: "AGM101", name: "Agama", lecturer: LECTURERS.agama, color: "peach", sks: 2 },
-    { code: "PNC101", name: "Pancasila", lecturer: LECTURERS.pancasila, color: "peach", sks: 2 },
-    { code: "PSD101", name: "Praktikum Sistem Digital", lecturer: LECTURERS.digital, color: "peach", sks: 2 },
-    { code: "ALG101", name: "Praktikum Algoritma & Pemrograman", lecturer: LECTURERS.algorithm, color: "pink", sks: 3 },
-    { code: "PSK101", name: "Praktikum Sistem Komunikasi", lecturer: LECTURERS.komunikasi, color: "pink", sks: 2 },
-    { code: "WEB101", name: "Workshop Teknologi Web dan Aplikasi", lecturer: LECTURERS.web, color: "green", sks: 3 },
-    { code: "ALP101", name: "Algoritma dan Pemrograman", lecturer: LECTURERS.algorithm, color: "green", sks: 3 },
-    { code: "SKM101", name: "Sistem Komunikasi", lecturer: LECTURERS.komunikasi, color: "green", sks: 2 },
+    {
+      code: "MAT101",
+      name: "Matematika",
+      lecturer: LECTURERS.math,
+      color: "blue",
+      sks: 3,
+    },
+    {
+      code: "SIS101",
+      name: "Sistem Digital",
+      lecturer: LECTURERS.digital,
+      color: "blue",
+      sks: 3,
+    },
+    {
+      code: "KON101",
+      name: "Konsep Teknologi",
+      lecturer: LECTURERS.konsep,
+      color: "blue",
+      sks: 2,
+    },
+    {
+      code: "AGM101",
+      name: "Agama",
+      lecturer: LECTURERS.agama,
+      color: "peach",
+      sks: 2,
+    },
+    {
+      code: "PNC101",
+      name: "Pancasila",
+      lecturer: LECTURERS.pancasila,
+      color: "peach",
+      sks: 2,
+    },
+    {
+      code: "PSD101",
+      name: "Praktikum Sistem Digital",
+      lecturer: LECTURERS.digital,
+      color: "peach",
+      sks: 2,
+    },
+    {
+      code: "ALG101",
+      name: "Praktikum Algoritma & Pemrograman",
+      lecturer: LECTURERS.algorithm,
+      color: "pink",
+      sks: 3,
+    },
+    {
+      code: "PSK101",
+      name: "Praktikum Sistem Komunikasi",
+      lecturer: LECTURERS.komunikasi,
+      color: "pink",
+      sks: 2,
+    },
+    {
+      code: "WEB101",
+      name: "Workshop Teknologi Web dan Aplikasi",
+      lecturer: LECTURERS.web,
+      color: "green",
+      sks: 3,
+    },
+    {
+      code: "ALP101",
+      name: "Algoritma dan Pemrograman",
+      lecturer: LECTURERS.algorithm,
+      color: "green",
+      sks: 3,
+    },
+    {
+      code: "SKM101",
+      name: "Sistem Komunikasi",
+      lecturer: LECTURERS.komunikasi,
+      color: "green",
+      sks: 2,
+    },
   ];
   const courseIds: Record<string, string> = {};
   for (const c of coursesData) {
     const course = await prisma.course.upsert({
       where: { code: c.code },
-      update: { name: c.name, lecturer: c.lecturer, color: c.color, sks: c.sks },
+      update: {
+        name: c.name,
+        lecturer: c.lecturer,
+        color: c.color,
+        sks: c.sks,
+      },
       create: c,
     });
     courseIds[c.code] = course.id;
@@ -267,17 +484,149 @@ async function main() {
 
   // 8. Schedules (idempoten dengan id tetap)
   const schedules = [
-    { id: "seed-sched-1", courseCode: "MAT101", title: "Matematika", dayOfWeek: 1, startTime: "08:00", endTime: "09:40", room: "D4 - B 205", lecturer: LECTURERS.math, mode: "Luring", color: "blue", type: "kuliah" },
-    { id: "seed-sched-2", courseCode: "SIS101", title: "Sistem Digital", dayOfWeek: 1, startTime: "10:30", endTime: "12:10", room: "SAW - 10.08", lecturer: LECTURERS.digital, mode: "Luring", color: "blue", type: "kuliah" },
-    { id: "seed-sched-3", courseCode: "KON101", title: "Konsep Teknologi", dayOfWeek: 1, startTime: "13:00", endTime: "15:00", room: "D4 - B 205", lecturer: LECTURERS.konsep, mode: "Luring", color: "blue", type: "kuliah" },
-    { id: "seed-sched-4", courseCode: "AGM101", title: "Agama", dayOfWeek: 2, startTime: "08:00", endTime: "09:40", room: "SAW - 05.01", lecturer: LECTURERS.agama, mode: "Luring", color: "peach", type: "kuliah" },
-    { id: "seed-sched-5", courseCode: "PNC101", title: "Pancasila", dayOfWeek: 2, startTime: "11:20", endTime: "13:50", room: "SC - 02", lecturer: LECTURERS.pancasila, mode: "Luring", color: "peach", type: "kuliah" },
-    { id: "seed-sched-6", courseCode: "PSD101", title: "Praktikum Sistem Digital", dayOfWeek: 2, startTime: "13:50", endTime: "15:30", room: "JJ - 303", lecturer: LECTURERS.digital, mode: "Luring", color: "peach", type: "praktikum" },
-    { id: "seed-sched-7", courseCode: "ALG101", title: "Praktikum Algoritma & Pemrograman", dayOfWeek: 3, startTime: "13:00", endTime: "14:40", room: "SAW 04.06", lecturer: LECTURERS.algorithm, mode: "Luring", color: "pink", type: "praktikum" },
-    { id: "seed-sched-8", courseCode: "PSK101", title: "Praktikum Sistem Komunikasi", dayOfWeek: 3, startTime: "14:40", endTime: "16:20", room: "SAW 03.08", lecturer: LECTURERS.komunikasi, mode: "Luring", color: "pink", type: "praktikum" },
-    { id: "seed-sched-9", courseCode: "WEB101", title: "Workshop Teknologi Web dan Aplikasi", dayOfWeek: 4, startTime: "08:50", endTime: "11:20", room: "SAW - 04.06", lecturer: LECTURERS.web, mode: "Luring", color: "green", type: "praktikum" },
-    { id: "seed-sched-10", courseCode: "ALP101", title: "Algoritma dan Pemrograman", dayOfWeek: 4, startTime: "13:50", endTime: "15:30", room: "A - 303", lecturer: LECTURERS.algorithm, mode: "Luring", color: "green", type: "kuliah" },
-    { id: "seed-sched-11", courseCode: "SKM101", title: "Sistem Komunikasi", dayOfWeek: 4, startTime: "15:30", endTime: "17:10", room: "SAW - 06.06", lecturer: LECTURERS.komunikasi, mode: "Luring", color: "green", type: "kuliah" },
+    {
+      id: "seed-sched-1",
+      courseCode: "MAT101",
+      title: "Matematika",
+      dayOfWeek: 1,
+      startTime: "08:00",
+      endTime: "09:40",
+      room: "D4 - B 205",
+      lecturer: LECTURERS.math,
+      mode: "Luring",
+      color: "blue",
+      type: "kuliah",
+    },
+    {
+      id: "seed-sched-2",
+      courseCode: "SIS101",
+      title: "Sistem Digital",
+      dayOfWeek: 1,
+      startTime: "10:30",
+      endTime: "12:10",
+      room: "SAW - 10.08",
+      lecturer: LECTURERS.digital,
+      mode: "Luring",
+      color: "blue",
+      type: "kuliah",
+    },
+    {
+      id: "seed-sched-3",
+      courseCode: "KON101",
+      title: "Konsep Teknologi",
+      dayOfWeek: 1,
+      startTime: "13:00",
+      endTime: "15:00",
+      room: "D4 - B 205",
+      lecturer: LECTURERS.konsep,
+      mode: "Luring",
+      color: "blue",
+      type: "kuliah",
+    },
+    {
+      id: "seed-sched-4",
+      courseCode: "AGM101",
+      title: "Agama",
+      dayOfWeek: 2,
+      startTime: "08:00",
+      endTime: "09:40",
+      room: "SAW - 05.01",
+      lecturer: LECTURERS.agama,
+      mode: "Luring",
+      color: "peach",
+      type: "kuliah",
+    },
+    {
+      id: "seed-sched-5",
+      courseCode: "PNC101",
+      title: "Pancasila",
+      dayOfWeek: 2,
+      startTime: "11:20",
+      endTime: "13:50",
+      room: "SC - 02",
+      lecturer: LECTURERS.pancasila,
+      mode: "Luring",
+      color: "peach",
+      type: "kuliah",
+    },
+    {
+      id: "seed-sched-6",
+      courseCode: "PSD101",
+      title: "Praktikum Sistem Digital",
+      dayOfWeek: 2,
+      startTime: "13:50",
+      endTime: "15:30",
+      room: "JJ - 303",
+      lecturer: LECTURERS.digital,
+      mode: "Luring",
+      color: "peach",
+      type: "praktikum",
+    },
+    {
+      id: "seed-sched-7",
+      courseCode: "ALG101",
+      title: "Praktikum Algoritma & Pemrograman",
+      dayOfWeek: 3,
+      startTime: "13:00",
+      endTime: "14:40",
+      room: "SAW 04.06",
+      lecturer: LECTURERS.algorithm,
+      mode: "Luring",
+      color: "pink",
+      type: "praktikum",
+    },
+    {
+      id: "seed-sched-8",
+      courseCode: "PSK101",
+      title: "Praktikum Sistem Komunikasi",
+      dayOfWeek: 3,
+      startTime: "14:40",
+      endTime: "16:20",
+      room: "SAW 03.08",
+      lecturer: LECTURERS.komunikasi,
+      mode: "Luring",
+      color: "pink",
+      type: "praktikum",
+    },
+    {
+      id: "seed-sched-9",
+      courseCode: "WEB101",
+      title: "Workshop Teknologi Web dan Aplikasi",
+      dayOfWeek: 4,
+      startTime: "08:50",
+      endTime: "11:20",
+      room: "SAW - 04.06",
+      lecturer: LECTURERS.web,
+      mode: "Luring",
+      color: "green",
+      type: "praktikum",
+    },
+    {
+      id: "seed-sched-10",
+      courseCode: "ALP101",
+      title: "Algoritma dan Pemrograman",
+      dayOfWeek: 4,
+      startTime: "13:50",
+      endTime: "15:30",
+      room: "A - 303",
+      lecturer: LECTURERS.algorithm,
+      mode: "Luring",
+      color: "green",
+      type: "kuliah",
+    },
+    {
+      id: "seed-sched-11",
+      courseCode: "SKM101",
+      title: "Sistem Komunikasi",
+      dayOfWeek: 4,
+      startTime: "15:30",
+      endTime: "17:10",
+      room: "SAW - 06.06",
+      lecturer: LECTURERS.komunikasi,
+      mode: "Luring",
+      color: "green",
+      type: "kuliah",
+    },
   ];
   for (const s of schedules) {
     const { courseCode, ...rest } = s;
@@ -294,7 +643,8 @@ async function main() {
       id: "seed-task-1",
       courseCode: "MAT101",
       title: "Latihan 1 - 5 Modul Determinan dan Matriks",
-      description: "Kerjakan latihan 1 sampai 5 pada modul Determinan dan Matriks. Jawaban ditulis tangan, dipindai, lalu diunggah dalam satu berkas PDF.",
+      description:
+        "Kerjakan latihan 1 sampai 5 pada modul Determinan dan Matriks. Jawaban ditulis tangan, dipindai, lalu diunggah dalam satu berkas PDF.",
       dosen: LECTURERS.math,
       openedAt: new Date("2026-11-28T08:00:00+07:00"),
       dueAt: new Date("2026-12-05T23:59:00+07:00"),
@@ -305,7 +655,8 @@ async function main() {
       id: "seed-task-2",
       courseCode: "ALG101",
       title: "Laporan Praktikum Algoritma dan Pemrograman",
-      description: "Susun laporan praktikum modul percabangan dan perulangan lengkap dengan flowchart serta hasil eksekusi program.",
+      description:
+        "Susun laporan praktikum modul percabangan dan perulangan lengkap dengan flowchart serta hasil eksekusi program.",
       dosen: LECTURERS.algorithm,
       openedAt: new Date("2026-11-27T08:00:00+07:00"),
       dueAt: new Date("2026-12-06T23:59:00+07:00"),
@@ -316,7 +667,8 @@ async function main() {
       id: "seed-task-3",
       courseCode: "WEB101",
       title: "Rancangan Halaman Web Sederhana",
-      description: "Buat rancangan wireframe dan implementasi HTML/CSS semantik untuk halaman profil pribadi.",
+      description:
+        "Buat rancangan wireframe dan implementasi HTML/CSS semantik untuk halaman profil pribadi.",
       dosen: LECTURERS.web,
       openedAt: new Date("2026-11-29T08:00:00+07:00"),
       dueAt: new Date("2026-12-07T23:59:00+07:00"),
@@ -327,7 +679,8 @@ async function main() {
       id: "seed-task-4",
       courseCode: "MAT101",
       title: "Latihan Soal Matriks Invers",
-      description: "Selesaikan soal invers matriks 3x3 menggunakan metode adjoin dan eliminasi Gauss-Jordan.",
+      description:
+        "Selesaikan soal invers matriks 3x3 menggunakan metode adjoin dan eliminasi Gauss-Jordan.",
       dosen: LECTURERS.math,
       openedAt: new Date("2026-11-22T08:00:00+07:00"),
       dueAt: new Date("2026-12-03T23:59:00+07:00"),
@@ -338,7 +691,8 @@ async function main() {
       id: "seed-task-5",
       courseCode: "ALG101",
       title: "Latihan Dasar Pemrograman",
-      description: "Implementasikan 5 fungsi dasar manipulasi array dan string.",
+      description:
+        "Implementasikan 5 fungsi dasar manipulasi array dan string.",
       dosen: LECTURERS.algorithm,
       openedAt: new Date("2026-11-18T08:00:00+07:00"),
       dueAt: new Date("2026-11-30T23:59:00+07:00"),
@@ -349,7 +703,8 @@ async function main() {
       id: "seed-task-6",
       courseCode: "WEB101",
       title: "Tugas Pengenalan HTML dan CSS",
-      description: "Buat halaman kartu biodata responsif menggunakan Flexbox dan Grid.",
+      description:
+        "Buat halaman kartu biodata responsif menggunakan Flexbox dan Grid.",
       dosen: LECTURERS.web,
       openedAt: new Date("2026-11-17T08:00:00+07:00"),
       dueAt: new Date("2026-12-01T23:59:00+07:00"),
@@ -397,11 +752,36 @@ async function main() {
 
   // 10. MaterialFolders & Materials (idempoten)
   const folders = [
-    { id: "seed-folder-1", courseCode: "MAT101", title: "Matematika - Pertemuan 1 (Matriks)", dosen: LECTURERS.math },
-    { id: "seed-folder-2", courseCode: "MAT101", title: "Matematika - Pertemuan 2 (Determinan)", dosen: LECTURERS.math },
-    { id: "seed-folder-3", courseCode: "ALG101", title: "Praktikum Algoritma - Modul 1-3", dosen: LECTURERS.algorithm },
-    { id: "seed-folder-4", courseCode: "WEB101", title: "Workshop Web - HTML & CSS Dasar", dosen: LECTURERS.web },
-    { id: "seed-folder-5", courseCode: "SIS101", title: "Sistem Digital - Gerbang Logika", dosen: LECTURERS.digital },
+    {
+      id: "seed-folder-1",
+      courseCode: "MAT101",
+      title: "Matematika - Pertemuan 1 (Matriks)",
+      dosen: LECTURERS.math,
+    },
+    {
+      id: "seed-folder-2",
+      courseCode: "MAT101",
+      title: "Matematika - Pertemuan 2 (Determinan)",
+      dosen: LECTURERS.math,
+    },
+    {
+      id: "seed-folder-3",
+      courseCode: "ALG101",
+      title: "Praktikum Algoritma - Modul 1-3",
+      dosen: LECTURERS.algorithm,
+    },
+    {
+      id: "seed-folder-4",
+      courseCode: "WEB101",
+      title: "Workshop Web - HTML & CSS Dasar",
+      dosen: LECTURERS.web,
+    },
+    {
+      id: "seed-folder-5",
+      courseCode: "SIS101",
+      title: "Sistem Digital - Gerbang Logika",
+      dosen: LECTURERS.digital,
+    },
   ];
   for (const f of folders) {
     await prisma.materialFolder.upsert({
@@ -418,15 +798,96 @@ async function main() {
   }
 
   const materials = [
-    { id: "seed-mat-1", folderId: "seed-folder-1", courseCode: "MAT101", title: "Slide Pertemuan 1 - Pengenalan Matriks", fileName: "Slide_Pertemuan_1.pdf", fileKind: "pdf", fileSize: "2.4 MB", category: "Slide" },
-    { id: "seed-mat-2", folderId: "seed-folder-1", courseCode: "MAT101", title: "Tabel Operasi Matriks", fileName: "Tabel_Matriks.xlsx", fileKind: "doc", fileSize: "310 KB", category: "Referensi" },
-    { id: "seed-mat-3", folderId: "seed-folder-2", courseCode: "MAT101", title: "Modul Determinan dan Matriks", fileName: "Modul_Determinan_dan_Matriks.pdf", fileKind: "pdf", fileSize: "1.8 MB", category: "Modul" },
-    { id: "seed-mat-4", folderId: "seed-folder-2", courseCode: "MAT101", title: "Contoh Soal Determinan", fileName: "Contoh_Soal_Determinan.pdf", fileKind: "pdf", fileSize: "820 KB", category: "Latihan" },
-    { id: "seed-mat-5", folderId: "seed-folder-2", courseCode: "MAT101", title: "Foto Papan Tulis Pembahasan", fileName: "Foto_Papan_Tulis.jpg", fileKind: "img", fileSize: "1.2 MB", category: "Catatan" },
-    { id: "seed-mat-6", folderId: "seed-folder-3", courseCode: "ALG101", title: "Panduan Praktikum Minggu 1-3", fileName: "Panduan_Praktikum_Algoritma.pdf", fileKind: "pdf", fileSize: "3.1 MB", category: "Panduan" },
-    { id: "seed-mat-7", folderId: "seed-folder-3", courseCode: "ALG101", title: "Kode Latihan Percabangan & Loop", fileName: "Arsip_Latihan_Algoritma.zip", fileKind: "zip", fileSize: "620 KB", category: "Source Code" },
-    { id: "seed-mat-8", folderId: "seed-folder-4", courseCode: "WEB101", title: "Slide HTML & CSS Semantik", fileName: "Slide_HTML_CSS.pdf", fileKind: "pdf", fileSize: "2.1 MB", category: "Slide" },
-    { id: "seed-mat-9", folderId: "seed-folder-5", courseCode: "SIS101", title: "Rangkuman Gerbang Logika & Aljabar Boolean", fileName: "Rangkuman_Sistem_Digital.docx", fileKind: "doc", fileSize: "480 KB", category: "Rangkuman" },
+    {
+      id: "seed-mat-1",
+      folderId: "seed-folder-1",
+      courseCode: "MAT101",
+      title: "Slide Pertemuan 1 - Pengenalan Matriks",
+      fileName: "Slide_Pertemuan_1.pdf",
+      fileKind: "pdf",
+      fileSize: "2.4 MB",
+      category: "Slide",
+    },
+    {
+      id: "seed-mat-2",
+      folderId: "seed-folder-1",
+      courseCode: "MAT101",
+      title: "Tabel Operasi Matriks",
+      fileName: "Tabel_Matriks.xlsx",
+      fileKind: "doc",
+      fileSize: "310 KB",
+      category: "Referensi",
+    },
+    {
+      id: "seed-mat-3",
+      folderId: "seed-folder-2",
+      courseCode: "MAT101",
+      title: "Modul Determinan dan Matriks",
+      fileName: "Modul_Determinan_dan_Matriks.pdf",
+      fileKind: "pdf",
+      fileSize: "1.8 MB",
+      category: "Modul",
+    },
+    {
+      id: "seed-mat-4",
+      folderId: "seed-folder-2",
+      courseCode: "MAT101",
+      title: "Contoh Soal Determinan",
+      fileName: "Contoh_Soal_Determinan.pdf",
+      fileKind: "pdf",
+      fileSize: "820 KB",
+      category: "Latihan",
+    },
+    {
+      id: "seed-mat-5",
+      folderId: "seed-folder-2",
+      courseCode: "MAT101",
+      title: "Foto Papan Tulis Pembahasan",
+      fileName: "Foto_Papan_Tulis.jpg",
+      fileKind: "img",
+      fileSize: "1.2 MB",
+      category: "Catatan",
+    },
+    {
+      id: "seed-mat-6",
+      folderId: "seed-folder-3",
+      courseCode: "ALG101",
+      title: "Panduan Praktikum Minggu 1-3",
+      fileName: "Panduan_Praktikum_Algoritma.pdf",
+      fileKind: "pdf",
+      fileSize: "3.1 MB",
+      category: "Panduan",
+    },
+    {
+      id: "seed-mat-7",
+      folderId: "seed-folder-3",
+      courseCode: "ALG101",
+      title: "Kode Latihan Percabangan & Loop",
+      fileName: "Arsip_Latihan_Algoritma.zip",
+      fileKind: "zip",
+      fileSize: "620 KB",
+      category: "Source Code",
+    },
+    {
+      id: "seed-mat-8",
+      folderId: "seed-folder-4",
+      courseCode: "WEB101",
+      title: "Slide HTML & CSS Semantik",
+      fileName: "Slide_HTML_CSS.pdf",
+      fileKind: "pdf",
+      fileSize: "2.1 MB",
+      category: "Slide",
+    },
+    {
+      id: "seed-mat-9",
+      folderId: "seed-folder-5",
+      courseCode: "SIS101",
+      title: "Rangkuman Gerbang Logika & Aljabar Boolean",
+      fileName: "Rangkuman_Sistem_Digital.docx",
+      fileKind: "doc",
+      fileSize: "480 KB",
+      category: "Rangkuman",
+    },
   ];
   for (const m of materials) {
     const { courseCode, ...rest } = m;
@@ -522,12 +983,54 @@ async function main() {
 
   // 13. KasExpenses (6 item, idempoten)
   const expenses = [
-    { id: "seed-exp-1", date: new Date("2026-11-18T10:00:00+07:00"), note: "Spidol & penghapus papan tulis", category: "Perlengkapan", amount: 35000, tone: "blue" },
-    { id: "seed-exp-2", date: new Date("2026-11-20T13:00:00+07:00"), note: "Fotokopi modul Matematika", category: "Akademik", amount: 48000, tone: "peach" },
-    { id: "seed-exp-3", date: new Date("2026-11-22T09:00:00+07:00"), note: "Isi ulang galon air kelas", category: "Kebutuhan", amount: 20000, tone: "green" },
-    { id: "seed-exp-4", date: new Date("2026-11-25T16:00:00+07:00"), note: "Konsumsi rapat angkatan", category: "Kegiatan", amount: 75000, tone: "pink" },
-    { id: "seed-exp-5", date: new Date("2026-11-27T11:00:00+07:00"), note: "Cetak spanduk kegiatan", category: "Kegiatan", amount: 30000, tone: "pink" },
-    { id: "seed-exp-6", date: new Date("2026-11-29T14:00:00+07:00"), note: "Kartu ucapan & bingkisan dosen", category: "Kebutuhan", amount: 40000, tone: "green" },
+    {
+      id: "seed-exp-1",
+      date: new Date("2026-11-18T10:00:00+07:00"),
+      note: "Spidol & penghapus papan tulis",
+      category: "Perlengkapan",
+      amount: 35000,
+      tone: "blue",
+    },
+    {
+      id: "seed-exp-2",
+      date: new Date("2026-11-20T13:00:00+07:00"),
+      note: "Fotokopi modul Matematika",
+      category: "Akademik",
+      amount: 48000,
+      tone: "peach",
+    },
+    {
+      id: "seed-exp-3",
+      date: new Date("2026-11-22T09:00:00+07:00"),
+      note: "Isi ulang galon air kelas",
+      category: "Kebutuhan",
+      amount: 20000,
+      tone: "green",
+    },
+    {
+      id: "seed-exp-4",
+      date: new Date("2026-11-25T16:00:00+07:00"),
+      note: "Konsumsi rapat angkatan",
+      category: "Kegiatan",
+      amount: 75000,
+      tone: "pink",
+    },
+    {
+      id: "seed-exp-5",
+      date: new Date("2026-11-27T11:00:00+07:00"),
+      note: "Cetak spanduk kegiatan",
+      category: "Kegiatan",
+      amount: 30000,
+      tone: "pink",
+    },
+    {
+      id: "seed-exp-6",
+      date: new Date("2026-11-29T14:00:00+07:00"),
+      note: "Kartu ucapan & bingkisan dosen",
+      category: "Kebutuhan",
+      amount: 40000,
+      tone: "green",
+    },
   ];
   for (const ex of expenses) {
     await prisma.kasExpense.upsert({
