@@ -25,7 +25,11 @@ export const metadata: Metadata = {
   description:
     "Portal akademik mahasiswa: jadwal, tugas, materi, kas, dan pengumuman kelas.",
   icons: {
-    icon: [{ url: "/favicon.webp", type: "image/webp" }],
+    icon: [
+      { url: "/favicon.webp", type: "image/webp" },
+      { url: "/logo.png", type: "image/png" },
+    ],
+
     apple: [{ url: "/favicon.webp", type: "image/webp" }],
   },
 };
