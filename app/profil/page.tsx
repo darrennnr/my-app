@@ -98,10 +98,6 @@ export default function ProfilPage() {
           </div>
         </div>
         <div className="act-row">
-          <Link href="/profil/kartu" className="btn btn-outline">
-            <IdIcon size={18} />
-            Kartu Mahasiswa
-          </Link>
           <Link href="/profil/edit" className="btn btn-solid">
             <EditIcon size={18} />
             Edit Profil
