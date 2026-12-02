@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import AppShell from "../components/AppShell";
-import { CheckIcon, ClockIcon, CrossIcon, PlusIcon, SearchIcon, TrashIcon, WalletIcon } from "../components/icons";
+import { CheckIcon, ClockIcon, CrossIcon, GearIcon, PlusIcon, SearchIcon, TrashIcon, WalletIcon } from "../components/icons";
 import { useSession } from "../components/Providers";
 import { Chip, DateLine, Money, PageTitle, Pill, ProgressBar, SectionTitle, StatCard, StatGrid } from "../components/ui";
 import { api, type KasDataDto } from "../lib/api-client";
@@ -37,6 +37,12 @@ export default function KasPage() {
   const [expTone, setExpTone] = useState("blue");
   const [busy, setBusy] = useState(false);
 
+  const [showSetModal, setShowSetModal] = useState(false);
+  const [setWeeklyFee, setSetWeeklyFee] = useState("0");
+  const [setInitialBalance, setSetInitialBalance] = useState("0");
+  const [setCurrentWeek, setSetCurrentWeek] = useState("1");
+  const [setTotalWeeks, setSetTotalWeeks] = useState("1");
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -68,16 +74,68 @@ export default function KasPage() {
   }, []);
 
   useEffect(() => {
-    if (!showExpModal) return;
+    if (!showExpModal && !showSetModal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowExpModal(false);
+      if (e.key === "Escape") {
+        setShowExpModal(false);
+        setShowSetModal(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showExpModal]);
+  }, [showExpModal, showSetModal]);
+
+  const openSetModal = () => {
+    if (!data) return;
+    setSetWeeklyFee(String(data.setting.weeklyFee));
+    setSetInitialBalance(String(data.setting.initialBalance));
+    setSetCurrentWeek(String(data.setting.currentWeek));
+    setSetTotalWeeks(String(data.setting.totalWeeks));
+    setShowSetModal(true);
+  };
+
+  const handleSaveSetting = async (e: FormEvent) => {
+    e.preventDefault();
+    const weeklyFee = Number(setWeeklyFee);
+    const initialBalance = Number(setInitialBalance);
+    const currentWeek = Number(setCurrentWeek);
+    const totalWeeks = Number(setTotalWeeks);
+
+    if (!Number.isInteger(weeklyFee) || weeklyFee <= 0) {
+      showToast("Iuran mingguan harus lebih dari 0");
+      return;
+    }
+    if (!Number.isInteger(initialBalance) || initialBalance < 0) {
+      showToast("Saldo awal tidak valid");
+      return;
+    }
+    if (!Number.isInteger(currentWeek) || !Number.isInteger(totalWeeks) || currentWeek < 1 || totalWeeks < 1) {
+      showToast("Minggu berjalan dan total minggu tidak valid");
+      return;
+    }
+    if (currentWeek > totalWeeks) {
+      showToast("Minggu berjalan tidak boleh melebihi total minggu");
+      return;
+    }
+
+    setBusy(true);
+    const res = await api.kas.updateSetting({ weeklyFee, initialBalance, currentWeek, totalWeeks });
+    setBusy(false);
+    if (!res.ok) {
+      showToast(res.error || "Gagal menyimpan pengaturan kas");
+      return;
+    }
+    setShowSetModal(false);
+    await loadKas();
+    showToast("Pengaturan kas disimpan");
+  };
 
   const toggleWeek = async (userId: string, weekIndexZero: number, currentlyPaid: boolean) => {
     if (!canManage || !data) return;
+    if (data.setting.weeklyFee <= 0) {
+      showToast("Atur iuran kas terlebih dahulu");
+      return;
+    }
     const week = weekIndexZero + 1;
     if (week > data.setting.currentWeek) return;
 
@@ -160,6 +218,15 @@ export default function KasPage() {
     <AppShell>
       <DateLine week={setting.currentWeek} />
       <PageTitle icon={<WalletIcon size={24} />}>Kas kelas</PageTitle>
+
+      {canManage && (
+        <div className="act-row" style={{ justifyContent: "flex-end", marginBottom: "var(--sp-3)" }}>
+          <button type="button" className="btn btn-outline" onClick={openSetModal}>
+            <GearIcon size={16} />
+            Atur kas
+          </button>
+        </div>
+      )}
 
       {/* Ringkasan */}
       <StatGrid>
@@ -418,6 +485,84 @@ export default function KasPage() {
           </div>
         </div>
       </div>
+
+      {showSetModal && (
+        <div className="modal-bg" onClick={() => setShowSetModal(false)}>
+          <form
+            className="modal ann-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pengaturan kas"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveSetting}
+          >
+            <h3>Pengaturan kas</h3>
+            <div className="form-grid two">
+              <div className="form-field">
+                <label htmlFor="set-fee">Iuran per minggu (Rp)</label>
+                <input
+                  id="set-fee"
+                  type="number"
+                  min={1}
+                  className="input"
+                  required
+                  value={setWeeklyFee}
+                  onChange={(e) => setSetWeeklyFee(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="set-balance">Saldo awal (Rp)</label>
+                <input
+                  id="set-balance"
+                  type="number"
+                  min={0}
+                  className="input"
+                  required
+                  value={setInitialBalance}
+                  onChange={(e) => setSetInitialBalance(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="set-current">Minggu berjalan</label>
+                <input
+                  id="set-current"
+                  type="number"
+                  min={1}
+                  max={52}
+                  className="input"
+                  required
+                  value={setCurrentWeek}
+                  onChange={(e) => setSetCurrentWeek(e.target.value)}
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="set-total">Total minggu</label>
+                <input
+                  id="set-total"
+                  type="number"
+                  min={1}
+                  max={52}
+                  className="input"
+                  required
+                  value={setTotalWeeks}
+                  onChange={(e) => setSetTotalWeeks(e.target.value)}
+                />
+              </div>
+            </div>
+            <p className="field-hint">
+              Isi dengan nominal dan periode kas kelas yang sebenarnya. Data tersimpan di database.
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-outline" onClick={() => setShowSetModal(false)}>
+                Batal
+              </button>
+              <button type="submit" className="btn btn-solid" disabled={busy}>
+                {busy ? "Menyimpan..." : "Simpan"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {showExpModal && (
         <div className="modal-bg" onClick={() => setShowExpModal(false)}>

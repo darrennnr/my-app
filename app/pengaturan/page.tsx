@@ -20,7 +20,8 @@ import {
 } from "../components/icons";
 import { useClassInfo, useNotifications, usePreferences, useSession } from "../components/Providers";
 import { DateLine, PageTitle, SectionTitle } from "../components/ui";
-import { api } from "../lib/api-client";
+import { api, type ClassInfoDto } from "../lib/api-client";
+import { todayDateInputWib } from "../lib/dates";
 import type { FontScale, NotifyKey, ThemeMode } from "../lib/preferences";
 import { cx } from "../lib/utils";
 
@@ -132,11 +133,127 @@ const NOTIFY_OPTIONS: { key: NotifyKey; title: string; desc: string }[] = [
   { key: "materi", title: "Materi", desc: "Materi baru yang diunggah dosen." },
 ];
 
+function ClassInfoForm({
+  classInfo,
+  onSaved,
+}: {
+  classInfo: ClassInfoDto | null;
+  onSaved: () => Promise<void> | void;
+}) {
+  const [name, setName] = useState(classInfo?.name ?? "");
+  const [semester, setSemester] = useState(classInfo?.semester ?? "");
+  const [academicYear, setAcademicYear] = useState(classInfo?.academicYear ?? "");
+  const [semesterStart, setSemesterStart] = useState(
+    classInfo?.semesterStart ? todayDateInputWib(new Date(classInfo.semesterStart)) : ""
+  );
+  const [utsDate, setUtsDate] = useState(
+    classInfo?.utsDate ? todayDateInputWib(new Date(classInfo.utsDate)) : ""
+  );
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (!name.trim() || !semester.trim() || !academicYear.trim()) {
+      setError("Nama kelas, semester, dan tahun akademik wajib diisi.");
+      return;
+    }
+    setBusy(true);
+    const res = await api.classInfo.update({
+      name: name.trim(),
+      semester: semester.trim(),
+      academicYear: academicYear.trim(),
+      semesterStart: semesterStart || null,
+      utsDate: utsDate || null,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error || "Gagal menyimpan identitas kelas");
+      return;
+    }
+    await onSaved();
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="form-grid" noValidate>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="form-field">
+        <label htmlFor="ci-name">Nama kelas</label>
+        <input
+          id="ci-name"
+          className="input"
+          required
+          placeholder="Contoh: TRI B 2026"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+      <div className="form-grid two">
+        <div className="form-field">
+          <label htmlFor="ci-semester">Semester</label>
+          <input
+            id="ci-semester"
+            className="input"
+            required
+            placeholder="Contoh: Semester 1"
+            value={semester}
+            onChange={(e) => setSemester(e.target.value)}
+          />
+        </div>
+        <div className="form-field">
+          <label htmlFor="ci-year">Tahun akademik</label>
+          <input
+            id="ci-year"
+            className="input"
+            required
+            placeholder="Contoh: 2026/2027"
+            value={academicYear}
+            onChange={(e) => setAcademicYear(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="form-grid two">
+        <div className="form-field">
+          <label htmlFor="ci-start">Mulai semester</label>
+          <input
+            id="ci-start"
+            type="date"
+            className="input"
+            value={semesterStart}
+            onChange={(e) => setSemesterStart(e.target.value)}
+          />
+        </div>
+        <div className="form-field">
+          <label htmlFor="ci-uts">Tanggal UTS</label>
+          <input
+            id="ci-uts"
+            type="date"
+            className="input"
+            value={utsDate}
+            onChange={(e) => setUtsDate(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="act-row">
+        <button type="submit" className="btn btn-solid" disabled={busy}>
+          {busy ? "Menyimpan..." : "Simpan identitas kelas"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** Halaman Pengaturan */
 export default function PengaturanPage() {
   const router = useRouter();
   const { user, logout, refresh } = useSession();
-  const { classInfo } = useClassInfo();
+  const { classInfo, refresh: refreshClassInfo } = useClassInfo();
+  const isAdmin = Boolean(user?.roles.includes("ADMIN"));
   const { prefs, setPref, setNotify, reset } = usePreferences();
   const { unreadCount } = useNotifications();
   const [systemInfo, setSystemInfo] = useState<{
@@ -304,6 +421,24 @@ export default function PengaturanPage() {
               </Link>
             </div>
           </section>
+
+          {/* Identitas Kelas (admin) */}
+          {isAdmin && (
+            <section className="card prof-card" aria-labelledby="set-kelas">
+              <SectionTitle>
+                <InfoIcon size={20} />
+                <span id="set-kelas">Identitas Kelas</span>
+              </SectionTitle>
+              <ClassInfoForm
+                key={classInfo?.id ?? "empty"}
+                classInfo={classInfo}
+                onSaved={async () => {
+                  await refreshClassInfo();
+                  showToast("Identitas kelas disimpan");
+                }}
+              />
+            </section>
+          )}
 
           {/* Akun */}
           <section className="card prof-card" aria-labelledby="set-akun">

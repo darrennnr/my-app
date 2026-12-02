@@ -16,18 +16,23 @@ Portal akademik mahasiswa full-stack berbasis **Next.js 16**, **React 19**, **Pr
    ```
    Pastikan `DATABASE_URL`, `SESSION_SECRET` (minimal 16 karakter), dan `ADMIN_PASSWORD` (minimal 8 karakter) sudah terisi.
 
-3. **Sinkronkan database & isi data awal (seed)**:
+3. **Sinkronkan database & bootstrap**:
    ```bash
    npx prisma generate
    npm run db:push
    npm run db:seed
    ```
+   Seed hanya membuat **RBAC (role & permission)** dan **satu akun admin** dari
+   `ADMIN_EMAIL`/`ADMIN_PASSWORD`. **Tidak ada data contoh/dummy** yang dimasukkan.
+   Data akademik real (kelas, mahasiswa, mata kuliah, jadwal, tugas, materi, kas,
+   pengumuman, agenda) diisi lewat aplikasi setelah login sebagai admin.
 
 4. **Jalankan server pengembangan**:
    ```bash
    npm run dev
    ```
-   Buka [http://localhost:3000](http://localhost:3000).
+   Buka [http://localhost:3000](http://localhost:3000). Login memakai akun admin
+   dari `.env`, lalu lengkapi data real melalui menu **Kelola** dan **Pengaturan**.
 
 ## Skrip Tersedia
 
@@ -36,7 +41,7 @@ Portal akademik mahasiswa full-stack berbasis **Next.js 16**, **React 19**, **Pr
 - `npm run start` — Menjalankan hasil build produksi
 - `npm run lint` — Menjalankan ESLint
 - `npm run db:push` — Menyinkronkan `prisma/schema.prisma` ke database
-- `npm run db:seed` — Menjalankan seed database secara idempoten
+- `npm run db:seed` — Bootstrap RBAC & akun admin (idempoten, tanpa data contoh)
 - `npm run db:studio` — Membuka Prisma Studio
 
 ## Catatan Prisma 7

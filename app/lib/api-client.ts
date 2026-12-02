@@ -282,6 +282,11 @@ export const api = {
 
   classInfo: {
     get: () => request<ClassInfoDto | null>("/api/class-info"),
+    update: (data: Partial<Omit<ClassInfoDto, "id">>) =>
+      request<ClassInfoDto>("/api/class-info", {
+        method: "PATCH",
+        body: JSON.stringify(data),
+      }),
   },
 
   system: {

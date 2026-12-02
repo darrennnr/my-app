@@ -28,7 +28,7 @@ Portal Akademik mahasiswa **full-stack** menggunakan Next.js App Router, Prisma 
 ```text
 proxy.ts                    # Proteksi rute & redirect autentikasi (Next.js 16)
 prisma/schema.prisma        # Skema Prisma 7 (SQLite)
-prisma/seed.ts              # Seed idempoten & deterministik
+prisma/seed.ts              # Bootstrap RBAC & admin (tanpa data contoh)
 app/lib/server/             # db (PrismaLibSql), auth, api helpers
 app/lib/dates.ts            # Helper zona waktu WIB (Asia/Jakarta)
 app/lib/api-client.ts       # Klien HTTP terketik untuk frontend

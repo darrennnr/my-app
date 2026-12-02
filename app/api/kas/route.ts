@@ -5,6 +5,15 @@ import { requirePermission } from "@/app/lib/server/auth";
 import { assertSameOrigin, handleApiError, jsonError, jsonOk } from "@/app/lib/server/api";
 import { parseWibDateTimeInput } from "@/app/lib/dates";
 
+/** Nilai netral saat kas belum pernah dikonfigurasi (bukan data contoh). */
+const EMPTY_KAS_SETTING = {
+  id: 1,
+  weeklyFee: 0,
+  initialBalance: 0,
+  currentWeek: 1,
+  totalWeeks: 1,
+};
+
 export async function GET() {
   try {
     await requirePermission(["kas.view", "kas.manage"]);
@@ -24,11 +33,12 @@ export async function GET() {
       }),
     ]);
 
-    if (!setting) {
-      return jsonError("Pengaturan kas belum tersedia di database", 404);
-    }
-
-    return jsonOk({ setting, payments, expenses, users });
+    return jsonOk({
+      setting: setting ?? EMPTY_KAS_SETTING,
+      payments,
+      expenses,
+      users,
+    });
   } catch (err) {
     return handleApiError(err);
   }
@@ -120,7 +130,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!setting) {
-      return jsonError("Pengaturan kas belum tersedia di database", 404);
+      return jsonError("Atur pengaturan kas terlebih dahulu sebelum mencatat iuran", 400);
     }
 
     const maxWeeks = setting.totalWeeks;
