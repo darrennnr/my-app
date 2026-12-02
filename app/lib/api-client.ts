@@ -227,6 +227,7 @@ export type AdminUserDto = {
   isActive: boolean;
   mustChangePassword?: boolean;
   roles: string[];
+  kasPaymentCount?: number;
 };
 
 export async function request<T>(url: string, options?: RequestInit): Promise<ApiResponse<T>> {
@@ -433,7 +434,9 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify(data),
       }),
-    remove: (id: string) =>
-      request(`/api/users?id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+    remove: (id: string, permanent = false) =>
+      request(`/api/users?id=${encodeURIComponent(id)}${permanent ? "&permanent=1" : ""}`, {
+        method: "DELETE",
+      }),
   },
 };

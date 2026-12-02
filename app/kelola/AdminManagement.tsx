@@ -176,6 +176,40 @@ export default function AdminManagement({ onToast }: { onToast?: (msg: string) =
     onToast?.("Akun pengguna diperbarui");
   };
 
+  const askDeactivateUser = (u: AdminUserDto) =>
+    setConfirmDelete({
+      title: "Nonaktifkan akun?",
+      text: `Akun ${u.name} akan dinonaktifkan (riwayat kas & absensi tetap terjaga). Setelah nonaktif, akun bisa dihapus permanen.`,
+      run: async () => {
+        const res = await api.users.remove(u.id);
+        if (!res.ok) setErr(res.error);
+        else {
+          await load();
+          onToast?.("Akun dinonaktifkan");
+        }
+      },
+    });
+
+  const askPermanentDeleteUser = (u: AdminUserDto) => {
+    const payments = u.kasPaymentCount ?? 0;
+    const kasWarning =
+      payments > 0
+        ? ` ${payments} catatan iuran kas milik akun ini juga akan terhapus, sehingga pemasukan dan saldo kas ikut berkurang.`
+        : "";
+    setConfirmDelete({
+      title: "Hapus akun permanen?",
+      text: `Akun ${u.name} beserta status tugas, notifikasi, absensi, piket, dan preferensinya akan dihapus dari database dan tidak bisa dikembalikan.${kasWarning}`,
+      run: async () => {
+        const res = await api.users.remove(u.id, true);
+        if (!res.ok) setErr(res.error);
+        else {
+          await load();
+          onToast?.("Akun dihapus permanen");
+        }
+      },
+    });
+  };
+
   const addAgenda = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -338,62 +372,66 @@ export default function AdminManagement({ onToast }: { onToast?: (msg: string) =
           </form>
 
           <div className="mg-grid">
-            {users.map((u) => (
-              <article key={u.id} className="card mg-row">
-                <div className="mg-info">
-                  <div className="mg-title">{u.name}</div>
-                  <div className="mg-meta">
-                    {u.email}
-                    {u.nrp ? ` · ${u.nrp}` : ""}
+            {users.map((u) => {
+              const isSelf = u.id === currentUser?.id;
+              const canTouchAdmin = isAdmin || !u.roles.includes("ADMIN");
+              return (
+                <article key={u.id} className="card mg-row">
+                  <div className="mg-info">
+                    <div className="mg-title">{u.name}</div>
+                    <div className="mg-meta">
+                      {u.email}
+                      {u.nrp ? ` · ${u.nrp}` : ""}
+                    </div>
+                    <div className="mg-tags">
+                      {u.roles.map((r) => (
+                        <Chip key={r} small tone={r === "ADMIN" ? "peach" : "blue"}>
+                          {r}
+                        </Chip>
+                      ))}
+                      {!u.isActive && (
+                        <Chip small tone="pink">
+                          Nonaktif
+                        </Chip>
+                      )}
+                    </div>
                   </div>
-                  <div className="mg-tags">
-                    {u.roles.map((r) => (
-                      <Chip key={r} small tone={r === "ADMIN" ? "peach" : "blue"}>
-                        {r}
-                      </Chip>
-                    ))}
-                    {!u.isActive && (
-                      <Chip small tone="pink">
-                        Nonaktif
-                      </Chip>
-                    )}
-                  </div>
-                </div>
-                <div className="mg-actions">
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    aria-label={`Ubah ${u.name}`}
-                    onClick={() => openEditUser(u)}
-                  >
-                    <EditIcon size={18} />
-                  </button>
-                  {u.id !== currentUser?.id && u.isActive && (
+                  <div className="mg-actions">
                     <button
                       type="button"
-                      className="btn-ghost danger"
-                      aria-label={`Nonaktifkan ${u.name}`}
-                      onClick={() =>
-                        setConfirmDelete({
-                          title: "Nonaktifkan akun?",
-                          text: `Akun ${u.name} akan dinonaktifkan (riwayat kas & absensi tetap terjaga).`,
-                          run: async () => {
-                            const res = await api.users.remove(u.id);
-                            if (!res.ok) setErr(res.error);
-                            else {
-                              await load();
-                              onToast?.("Akun dinonaktifkan");
-                            }
-                          },
-                        })
-                      }
+                      className="btn-ghost"
+                      aria-label={`Ubah ${u.name}`}
+                      title="Ubah"
+                      onClick={() => openEditUser(u)}
                     >
-                      <TrashIcon size={18} />
+                      <EditIcon size={18} />
                     </button>
-                  )}
-                </div>
-              </article>
-            ))}
+                    {!isSelf && u.isActive && (
+                      <button
+                        type="button"
+                        className="btn-ghost danger"
+                        aria-label={`Nonaktifkan ${u.name}`}
+                        title="Nonaktifkan"
+                        onClick={() => askDeactivateUser(u)}
+                      >
+                        <TrashIcon size={18} />
+                      </button>
+                    )}
+                    {!isSelf && !u.isActive && canTouchAdmin && (
+                      <button
+                        type="button"
+                        className="btn-ghost danger"
+                        aria-label={`Hapus permanen ${u.name}`}
+                        title="Hapus permanen"
+                        onClick={() => askPermanentDeleteUser(u)}
+                      >
+                        <TrashIcon size={18} />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </>
       )}

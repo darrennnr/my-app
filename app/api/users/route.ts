@@ -18,13 +18,15 @@ export async function GET() {
         mustChangePassword: true,
         createdAt: true,
         roles: { include: { role: true } },
+        _count: { select: { kasPayments: true } },
       },
       orderBy: { name: "asc" },
     });
     return jsonOk(
-      users.map((u) => ({
+      users.map(({ _count, ...u }) => ({
         ...u,
         roles: u.roles.map((r) => r.role.name),
+        kasPaymentCount: _count.kasPayments,
       }))
     );
   } catch (err) {
@@ -205,11 +207,17 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
+/**
+ * DELETE /api/users?id=...
+ *   - tanpa `permanent`: soft-delete (nonaktifkan akun, riwayat tetap terjaga)
+ *   - `permanent=1`: hapus permanen, hanya untuk akun yang SUDAH nonaktif
+ */
 export async function DELETE(req: NextRequest) {
   try {
     assertSameOrigin(req);
     const session = await requirePermission("user.manage");
     const id = req.nextUrl.searchParams.get("id");
+    const permanent = req.nextUrl.searchParams.get("permanent") === "1";
     if (!id) return jsonError("ID akun wajib diisi", 400);
     if (id === session.id) return jsonError("Tidak dapat menghapus akun sendiri", 400);
 
@@ -219,7 +227,40 @@ export async function DELETE(req: NextRequest) {
     });
     if (!user) return jsonError("Akun tidak ditemukan", 404);
 
-    if (user.roles.some((r) => r.role.name === "ADMIN") && user.isActive) {
+    const isAdminUser = user.roles.some((r) => r.role.name === "ADMIN");
+
+    if (permanent) {
+      if (isAdminUser && !session.roles.includes("ADMIN")) {
+        return jsonError("Hanya admin yang dapat menghapus akun ADMIN", 403);
+      }
+      if (user.isActive) {
+        return jsonError("Nonaktifkan akun terlebih dahulu sebelum menghapus permanen", 400);
+      }
+
+      await prisma.$transaction(async (tx) => {
+        // Data milik user ikut dihapus
+        await tx.taskStatus.deleteMany({ where: { userId: id } });
+        await tx.announcementRead.deleteMany({ where: { userId: id } });
+        await tx.notification.deleteMany({ where: { userId: id } });
+        await tx.attendance.deleteMany({ where: { userId: id } });
+        await tx.picketDuty.deleteMany({ where: { userId: id } });
+        await tx.kasPayment.deleteMany({ where: { userId: id } });
+        await tx.coursePJ.deleteMany({ where: { userId: id } });
+        await tx.userPreference.deleteMany({ where: { userId: id } });
+        await tx.userRole.deleteMany({ where: { userId: id } });
+
+        // Konten buatan user dipertahankan, hanya dilepas dari pembuatnya
+        await tx.task.updateMany({ where: { createdById: id }, data: { createdById: null } });
+        await tx.announcement.updateMany({ where: { createdById: id }, data: { createdById: null } });
+        await tx.material.updateMany({ where: { uploadedById: id }, data: { uploadedById: null } });
+
+        await tx.user.delete({ where: { id } });
+      });
+
+      return jsonOk({ deleted: true, permanent: true });
+    }
+
+    if (isAdminUser && user.isActive) {
       const admins = await prisma.userRole.count({
         where: { role: { name: "ADMIN" }, user: { isActive: true } },
       });
