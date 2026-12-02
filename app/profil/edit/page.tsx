@@ -4,14 +4,31 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import AppShell from "../../components/AppShell";
-import { ArrowLeftIcon, CameraIcon, CheckIcon, EditIcon, IdIcon, UserOutlineIcon } from "../../components/icons";
+import {
+  ArrowLeftIcon,
+  CameraIcon,
+  CheckIcon,
+  EditIcon,
+  IdIcon,
+  UserOutlineIcon,
+} from "../../components/icons";
 import { useSession } from "../../components/Providers";
 import { DateLine, PageTitle, SectionTitle } from "../../components/ui";
 import { api, type ClassInfoDto, type ProfileDto } from "../../lib/api-client";
 import { getClassRoleLabel } from "../../lib/kelas";
 import type { ProfileForm } from "../../lib/profile";
 
-function ReadonlyField({ name, label, value, hint }: { name: string; label: string; value: string; hint?: string }) {
+function ReadonlyField({
+  name,
+  label,
+  value,
+  hint,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  hint?: string;
+}) {
   const hintId = `${name}-hint`;
   return (
     <div className="form-field">
@@ -169,7 +186,11 @@ export default function EditProfilPage() {
       <DateLine />
 
       <div className="page-head">
-        <Link href="/profil" className="icon-back" aria-label="Kembali ke profil">
+        <Link
+          href="/profil"
+          className="icon-back"
+          aria-label="Kembali ke profil"
+        >
           <ArrowLeftIcon size={22} />
         </Link>
         <PageTitle icon={<EditIcon size={24} />}>Edit profil</PageTitle>
@@ -177,7 +198,11 @@ export default function EditProfilPage() {
 
       <form onSubmit={submit} noValidate>
         {error && (
-          <p className="field-error" role="alert" style={{ marginBottom: "var(--sp-3)" }}>
+          <p
+            className="field-error"
+            role="alert"
+            style={{ marginBottom: "var(--sp-3)" }}
+          >
             {error}
           </p>
         )}
@@ -185,7 +210,11 @@ export default function EditProfilPage() {
         <div className="card prof-hero" style={{ marginBottom: "var(--sp-4)" }}>
           <div className="avatar">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {photo ? <img src={photo} alt="Foto profil" /> : <span aria-hidden>{profile.name.charAt(0)}</span>}
+            {photo ? (
+              <img src={photo} alt="Foto profil" />
+            ) : (
+              <span aria-hidden>{profile.name.charAt(0)}</span>
+            )}
           </div>
           <div className="who">
             <h2>{profile.name}</h2>
@@ -195,83 +224,15 @@ export default function EditProfilPage() {
             <label className="btn btn-outline file-btn">
               <CameraIcon size={18} />
               Ganti foto
-              <input type="file" accept="image/*" onChange={onPhoto} aria-label="Pilih foto profil" />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={onPhoto}
+                aria-label="Pilih foto profil"
+              />
             </label>
           </div>
         </div>
-
-        <section className="card prof-card" aria-labelledby="edit-pribadi" style={{ marginBottom: "var(--sp-4)" }}>
-          <SectionTitle>
-            <UserOutlineIcon size={20} />
-            <span id="edit-pribadi">Data pribadi & kontak</span>
-          </SectionTitle>
-          <div className="form-grid two">
-            <div className="form-field">
-              <label htmlFor="nickname">Nama panggilan</label>
-              <input
-                id="nickname"
-                className="input"
-                value={form.nickname}
-                onChange={(e) => setForm({ ...form, nickname: e.target.value })}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="phone">Nomor telepon</label>
-              <input
-                id="phone"
-                className="input"
-                placeholder="+62 812 ..."
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              />
-            </div>
-            <div className="form-field wide">
-              <label htmlFor="address">Alamat</label>
-              <input
-                id="address"
-                className="input"
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="hobby">Hobi</label>
-              <input
-                id="hobby"
-                className="input"
-                value={form.hobby}
-                onChange={(e) => setForm({ ...form, hobby: e.target.value })}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="organization">Organisasi</label>
-              <input
-                id="organization"
-                className="input"
-                value={form.organization}
-                onChange={(e) => setForm({ ...form, organization: e.target.value })}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="languages">Bahasa</label>
-              <input
-                id="languages"
-                className="input"
-                value={form.languages}
-                onChange={(e) => setForm({ ...form, languages: e.target.value })}
-              />
-            </div>
-            <div className="form-field">
-              <label htmlFor="social">Media sosial</label>
-              <input
-                id="social"
-                className="input"
-                value={form.social}
-                onChange={(e) => setForm({ ...form, social: e.target.value })}
-              />
-            </div>
-          </div>
-        </section>
 
         <section className="card prof-card" aria-labelledby="edit-akademik">
           <SectionTitle>
@@ -279,11 +240,28 @@ export default function EditProfilPage() {
             <span id="edit-akademik">Data akademik</span>
           </SectionTitle>
           <div className="form-grid two">
-            <ReadonlyField name="nama" label="Nama lengkap" value={profile.name} hint="Diubah lewat administrator." />
+            <ReadonlyField
+              name="nama"
+              label="Nama lengkap"
+              value={profile.name}
+              hint="Diubah lewat administrator."
+            />
             <ReadonlyField name="nrp" label="NRP" value={profile.nrp || "—"} />
-            <ReadonlyField name="kelas" label="Kelas" value={classInfo?.name ?? "—"} />
-            <ReadonlyField name="peran" label="Peran di kelas" value={getClassRoleLabel(profile.roles)} />
-            <ReadonlyField name="prodi" label="Program studi" value={profile.studyProgram || "—"} />
+            <ReadonlyField
+              name="kelas"
+              label="Kelas"
+              value={classInfo?.name ?? "—"}
+            />
+            <ReadonlyField
+              name="peran"
+              label="Peran di kelas"
+              value={getClassRoleLabel(profile.roles)}
+            />
+            <ReadonlyField
+              name="prodi"
+              label="Program studi"
+              value={profile.studyProgram || "—"}
+            />
           </div>
         </section>
 
@@ -308,12 +286,20 @@ export default function EditProfilPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <h3>Profil diperbarui</h3>
-            <p className="modal-text">Perubahan profil kamu telah tersimpan ke database.</p>
+            <p className="modal-text">
+              Perubahan profil kamu telah tersimpan ke database.
+            </p>
             <div className="modal-actions">
-              <button className="btn btn-outline" onClick={() => setSaved(false)}>
+              <button
+                className="btn btn-outline"
+                onClick={() => setSaved(false)}
+              >
                 Lanjut mengedit
               </button>
-              <button className="btn btn-solid" onClick={() => router.push("/profil")}>
+              <button
+                className="btn btn-solid"
+                onClick={() => router.push("/profil")}
+              >
                 Ke profil
               </button>
             </div>

@@ -3,9 +3,22 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import AppShell from "../components/AppShell";
-import { EditIcon, IdIcon, MailIcon, MapPinIcon, PhoneIcon, UserIcon, UserOutlineIcon } from "../components/icons";
+import {
+  EditIcon,
+  IdIcon,
+  MailIcon,
+  MapPinIcon,
+  PhoneIcon,
+  UserIcon,
+  UserOutlineIcon,
+} from "../components/icons";
 import { Chip, DateLine, PageTitle, SectionTitle } from "../components/ui";
-import { api, type ClassInfoDto, type ProfileDto, type RosterStudentDto } from "../lib/api-client";
+import {
+  api,
+  type ClassInfoDto,
+  type ProfileDto,
+  type RosterStudentDto,
+} from "../lib/api-client";
 import { ROLE_TONE, getClassRoleLabel, sortRoster } from "../lib/kelas";
 import { cx } from "../lib/utils";
 
@@ -63,8 +76,16 @@ export default function ProfilPage() {
 
   const personalRows = [
     { icon: <MailIcon size={16} />, k: "Email", v: profile.email },
-    { icon: <PhoneIcon size={16} />, k: "Telepon", v: profile.phone || "Belum diisi" },
-    { icon: <MapPinIcon size={16} />, k: "Alamat", v: profile.address || "Belum diisi" },
+    {
+      icon: <PhoneIcon size={16} />,
+      k: "Telepon",
+      v: profile.phone || "Belum diisi",
+    },
+    {
+      icon: <MapPinIcon size={16} />,
+      k: "Alamat",
+      v: profile.address || "Belum diisi",
+    },
     { k: "Hobi", v: profile.hobby || "Belum diisi" },
     { k: "Organisasi", v: profile.organization || "Belum diisi" },
     { k: "Bahasa", v: profile.languages || "Belum diisi" },
@@ -79,7 +100,11 @@ export default function ProfilPage() {
       <div className="card prof-hero">
         <div className="avatar">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {profile.avatarUrl ? <img src={profile.avatarUrl} alt={profile.name} /> : <span aria-hidden>{profile.name.charAt(0)}</span>}
+          {profile.avatarUrl ? (
+            <img src={profile.avatarUrl} alt={profile.name} />
+          ) : (
+            <span aria-hidden>{profile.name.charAt(0)}</span>
+          )}
         </div>
         <div className="who">
           <h2>{profile.name}</h2>
@@ -95,12 +120,6 @@ export default function ProfilPage() {
             </Chip>
             <Chip small>{prodi}</Chip>
           </div>
-        </div>
-        <div className="act-row">
-          <Link href="/profil/edit" className="btn btn-solid">
-            <EditIcon size={18} />
-            Edit Profil
-          </Link>
         </div>
       </div>
 
