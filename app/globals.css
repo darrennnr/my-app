@@ -573,6 +573,19 @@ a.mini-row:hover { background: var(--surface-hover); }
 .ev .tug .dot { width: 8px; height: 8px; }
 .ev.dragging { z-index: 10; cursor: grabbing; transition: none; box-shadow: var(--shadow-md); outline: 2px dashed var(--drag-outline); outline-offset: -3px; }
 
+/* Grip untuk mengubah durasi: tarik tepi atas/bawah jadwal secara vertikal */
+.ev-resize { position: absolute; left: 0; right: 0; height: 9px; z-index: 5; cursor: ns-resize; touch-action: none; }
+.ev-resize.top { top: 0; }
+.ev-resize.bottom { bottom: 0; }
+.ev-resize::after {
+  content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+  width: 24px; height: 3px; border-radius: 2px; background: currentColor;
+  opacity: 0; transition: opacity var(--dur) var(--ease);
+}
+.ev-resize.top::after { top: 3px; }
+.ev-resize.bottom::after { bottom: 3px; }
+.ev:hover .ev-resize::after, .ev-resize:active::after { opacity: 0.45; }
+
 .snap-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 48px; z-index: 1; pointer-events: none; }
 .snap-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--grid-line); }
 .snap-line.half { border-top-style: dotted; border-top-color: var(--grid-line-soft); }

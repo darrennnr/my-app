@@ -19,14 +19,18 @@ import {
 } from "../lib/schedule";
 import { cx, pad2 } from "../lib/utils";
 
+type DragMode = "move" | "resize-start" | "resize-end";
+
 type DragData = {
   id: string;
   event: ClassEvent;
+  mode: DragMode;
   pointerId: number;
   startX: number;
   startY: number;
   origDay: number;
   origStart: number;
+  origEnd: number;
   duration: number;
   moved: boolean;
   day: number;
@@ -36,6 +40,7 @@ type DragData = {
 
 type DragPreview = {
   id: string;
+  mode: DragMode;
   day: number;
   start: number;
   end: number;
@@ -109,7 +114,7 @@ export default function JadwalPage() {
     cleanupRef.current = null;
   };
 
-  const commitMove = async (id: string, day: number, start: number, end: number) => {
+  const commitMove = async (id: string, day: number, start: number, end: number, mode: DragMode = "move") => {
     const clash = events.find(
       (o) => o.id !== id && o.day === day && start < o.end - 1e-6 && end > o.start + 1e-6
     );
@@ -129,13 +134,17 @@ export default function JadwalPage() {
 
     if (!res.ok) {
       setEvents(prevEvents);
-      showToast(res.error || "Gagal memindahkan jadwal");
+      showToast(res.error || "Gagal memperbarui jadwal");
     } else {
-      showToast("Jadwal diperbarui");
+      showToast(mode === "move" ? "Jadwal diperbarui" : "Durasi jadwal diperbarui");
     }
   };
 
-  const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>, event: ClassEvent) => {
+  const handlePointerDown = (
+    e: ReactPointerEvent<HTMLElement>,
+    event: ClassEvent,
+    mode: DragMode = "move"
+  ) => {
     if (!canEdit) return;
     if (dragRef.current) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -146,11 +155,13 @@ export default function JadwalPage() {
     dragRef.current = {
       id: event.id,
       event,
+      mode,
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       origDay: event.day,
       origStart: event.start,
+      origEnd: event.end,
       duration: event.end - event.start,
       moved: false,
       day: event.day,
@@ -158,7 +169,7 @@ export default function JadwalPage() {
       end: event.end,
     };
 
-    setDrag({ id: event.id, day: event.day, start: event.start, end: event.end, moved: false, colWidth });
+    setDrag({ id: event.id, mode, day: event.day, start: event.start, end: event.end, moved: false, colWidth });
 
     const onMove = (pe: PointerEvent) => {
       const cur = dragRef.current;
@@ -181,24 +192,41 @@ export default function JadwalPage() {
       const width = (r.width - TIME_COL) / DAYS.length;
       if (width <= 0) return;
 
-      const day = Math.max(0, Math.min(DAYS.length - 1, cur.origDay + Math.round(dx / width)));
-      const duration = Math.min(cur.duration, MAX_END - START_HOUR);
+      let day = cur.origDay;
+      let start = cur.origStart;
+      let end = cur.origEnd;
+      const delta = dy / HOUR_HEIGHT;
 
-      let start = snapToFiveMinutes(cur.origStart + dy / HOUR_HEIGHT);
-      start = Math.max(START_HOUR, Math.min(MAX_END - duration, start));
+      if (cur.mode === "resize-start") {
+        // Tarik tepi atas: ubah jam mulai, jam selesai tetap.
+        start = snapToFiveMinutes(cur.origStart + delta);
+        start = Math.max(START_HOUR, Math.min(cur.origEnd - SNAP_STEP, start));
+        end = cur.origEnd;
+      } else if (cur.mode === "resize-end") {
+        // Tarik tepi bawah: ubah jam selesai, jam mulai tetap.
+        end = snapToFiveMinutes(cur.origEnd + delta);
+        end = Math.max(cur.origStart + SNAP_STEP, Math.min(MAX_END, end));
+        start = cur.origStart;
+      } else {
+        day = Math.max(0, Math.min(DAYS.length - 1, cur.origDay + Math.round(dx / width)));
+        const duration = Math.min(cur.duration, MAX_END - START_HOUR);
 
-      let end = snapToFiveMinutes(start + duration);
-      if (end > MAX_END) {
-        end = MAX_END;
-        start = snapToFiveMinutes(end - duration);
+        start = snapToFiveMinutes(cur.origStart + delta);
+        start = Math.max(START_HOUR, Math.min(MAX_END - duration, start));
+
+        end = snapToFiveMinutes(start + duration);
+        if (end > MAX_END) {
+          end = MAX_END;
+          start = snapToFiveMinutes(end - duration);
+        }
+        if (end <= start) end = start + SNAP_STEP;
       }
-      if (end <= start) end = start + SNAP_STEP;
 
       cur.day = day;
       cur.start = start;
       cur.end = end;
 
-      setDrag({ id: cur.id, day, start, end, moved: true, colWidth: width });
+      setDrag({ id: cur.id, mode: cur.mode, day, start, end, moved: true, colWidth: width });
     };
 
     const finish = (pe: PointerEvent) => {
@@ -209,7 +237,7 @@ export default function JadwalPage() {
       endDragListeners();
 
       if (cur.moved) {
-        void commitMove(cur.id, cur.day, cur.start, cur.end);
+        void commitMove(cur.id, cur.day, cur.start, cur.end, cur.mode);
       } else {
         setSelected(cur.event);
       }
@@ -246,7 +274,9 @@ export default function JadwalPage() {
       <div className="page-bar">
         <PageTitle icon={<CalendarIcon size={24} />}>Jadwal minggu ini</PageTitle>
         <span className="hint">
-          {canEdit ? "Klik untuk detail, drag untuk memindahkan" : "Klik untuk melihat detail mata kuliah"}
+          {canEdit
+            ? "Klik untuk detail, drag untuk memindahkan, tarik tepi atas/bawah untuk ubah durasi"
+            : "Klik untuk melihat detail mata kuliah"}
         </span>
       </div>
 
@@ -283,13 +313,16 @@ export default function JadwalPage() {
             </div>
 
             {DAYS.map((day, dayIndex) => (
-              <div key={day} className={cx("tt-col", isDragging && drag?.day === dayIndex && "drop-target")}>
+              <div key={day} className={cx("tt-col", isDragging && drag?.mode === "move" && drag.day === dayIndex && "drop-target")}>
                 {events
                   .filter((e) => e.day === dayIndex)
                   .map((e) => {
                     const dragging = drag && drag.id === e.id && drag.moved ? drag : null;
-                    const dx = dragging ? (dragging.day - e.day) * dragging.colWidth : 0;
-                    const dy = dragging ? (dragging.start - e.start) * HOUR_HEIGHT : 0;
+                    const resizing = Boolean(dragging && dragging.mode !== "move");
+                    const viewStart = dragging && resizing ? dragging.start : e.start;
+                    const viewEnd = dragging && resizing ? dragging.end : e.end;
+                    const dx = dragging && !resizing ? (dragging.day - e.day) * dragging.colWidth : 0;
+                    const dy = dragging && !resizing ? (dragging.start - e.start) * HOUR_HEIGHT : 0;
                     const label = dragging ? formatRange(dragging.start, dragging.end) : formatRange(e.start, e.end);
 
                     return (
@@ -298,9 +331,9 @@ export default function JadwalPage() {
                         key={e.id}
                         className={cx("ev", `c-${e.tone}`, dragging && "dragging")}
                         style={{
-                          top: TOP_OFFSET + (e.start - START_HOUR) * HOUR_HEIGHT,
-                          height: (e.end - e.start) * HOUR_HEIGHT,
-                          transform: dragging ? `translate(${dx}px, ${dy}px)` : undefined,
+                          top: TOP_OFFSET + (viewStart - START_HOUR) * HOUR_HEIGHT,
+                          height: (viewEnd - viewStart) * HOUR_HEIGHT,
+                          transform: dragging && !resizing ? `translate(${dx}px, ${dy}px)` : undefined,
                           cursor: canEdit ? "grab" : "pointer",
                         }}
                         onPointerDown={(evt) => handlePointerDown(evt, e)}
@@ -314,6 +347,26 @@ export default function JadwalPage() {
                           }
                         }}
                       >
+                        {canEdit && (
+                          <>
+                            <span
+                              className="ev-resize top"
+                              aria-hidden="true"
+                              onPointerDown={(evt) => {
+                                evt.stopPropagation();
+                                handlePointerDown(evt, e, "resize-start");
+                              }}
+                            />
+                            <span
+                              className="ev-resize bottom"
+                              aria-hidden="true"
+                              onPointerDown={(evt) => {
+                                evt.stopPropagation();
+                                handlePointerDown(evt, e, "resize-end");
+                              }}
+                            />
+                          </>
+                        )}
                         <div>
                           <div className="name">{e.name}</div>
                           <div>{label}</div>
