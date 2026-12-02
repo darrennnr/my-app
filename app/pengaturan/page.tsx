@@ -212,20 +212,6 @@ export default function PengaturanPage() {
       <DateLine />
       <PageTitle icon={<GearIcon size={24} />}>Pengaturan</PageTitle>
 
-      {user?.mustChangePassword && (
-        <div
-          className="card"
-          role="alert"
-          style={{
-            padding: "var(--sp-3) var(--sp-4)",
-            marginBottom: "var(--sp-4)",
-            borderLeft: "4px solid var(--warn)",
-          }}
-        >
-          <strong>Password awal terdeteksi.</strong> Demi keamanan, segera ganti passwordmu pada bagian Keamanan di halaman ini.
-        </div>
-      )}
-
       <div className="prof-grid">
         <div className="prof-col">
           {/* Tampilan */}
