@@ -53,7 +53,7 @@ const fileSchema = z.object({
   fileSize: z.string().trim().max(40).optional(),
   category: z.string().trim().max(60).optional(),
   description: z.string().trim().max(500).optional(),
-  fileContent: z.string().max(1_500_000).optional().nullable(), // opsional data URL / base64
+  fileContent: z.string().max(7_200_000).optional().nullable(), // data URL base64 (maks ~5 MB berkas asli)
 });
 
 export async function POST(

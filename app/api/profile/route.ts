@@ -2,7 +2,12 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/app/lib/server/db";
 import { requireSession } from "@/app/lib/server/auth";
-import { assertSameOrigin, handleApiError, jsonError, jsonOk } from "@/app/lib/server/api";
+import {
+  assertSameOrigin,
+  handleApiError,
+  jsonError,
+  jsonOk,
+} from "@/app/lib/server/api";
 
 export async function GET() {
   try {
@@ -44,7 +49,7 @@ export async function GET() {
           nrp: true,
           roles: { include: { role: true } },
         },
-        orderBy: { name: "asc" },
+        orderBy: [{ nrp: { sort: "asc", nulls: "last" } }, { name: "asc" }],
       }),
     ]);
 
@@ -74,8 +79,12 @@ const updateSchema = z.object({
     .string()
     .max(400_000, "Ukuran foto maksimal ~300 KB")
     .refine(
-      (v) => v === "" || v.startsWith("data:image/") || v.startsWith("https://") || v.startsWith("/"),
-      "Format foto tidak valid"
+      (v) =>
+        v === "" ||
+        v.startsWith("data:image/") ||
+        v.startsWith("https://") ||
+        v.startsWith("/"),
+      "Format foto tidak valid",
     )
     .optional()
     .nullable(),
@@ -96,13 +105,23 @@ export async function PATCH(req: NextRequest) {
     const updated = await prisma.user.update({
       where: { id: session.id },
       data: {
-        ...(body.nickname !== undefined ? { nickname: body.nickname || null } : {}),
-        ...(body.avatarUrl !== undefined ? { avatarUrl: body.avatarUrl || null } : {}),
+        ...(body.nickname !== undefined
+          ? { nickname: body.nickname || null }
+          : {}),
+        ...(body.avatarUrl !== undefined
+          ? { avatarUrl: body.avatarUrl || null }
+          : {}),
         ...(body.phone !== undefined ? { phone: body.phone || null } : {}),
-        ...(body.address !== undefined ? { address: body.address || null } : {}),
+        ...(body.address !== undefined
+          ? { address: body.address || null }
+          : {}),
         ...(body.hobby !== undefined ? { hobby: body.hobby || null } : {}),
-        ...(body.organization !== undefined ? { organization: body.organization || null } : {}),
-        ...(body.languages !== undefined ? { languages: body.languages || null } : {}),
+        ...(body.organization !== undefined
+          ? { organization: body.organization || null }
+          : {}),
+        ...(body.languages !== undefined
+          ? { languages: body.languages || null }
+          : {}),
         ...(body.social !== undefined ? { social: body.social || null } : {}),
       },
       select: {

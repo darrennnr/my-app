@@ -25,6 +25,7 @@ import { cx } from "../../lib/utils";
 
 type FileKind = "folder" | "pdf" | "doc" | "img" | "zip";
 type ViewMode = "list" | "grid";
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const KIND_LABEL: Record<FileKind, string> = {
   folder: "Folder",
@@ -118,7 +119,7 @@ export default function MateriFolderPage() {
     setFileKind(detectKind(file.name));
     setFileSize(formatBytes(file.size));
 
-    if (file.size <= 900_000) {
+    if (file.size <= MAX_UPLOAD_BYTES) {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === "string") setFileContent(reader.result);
@@ -128,7 +129,7 @@ export default function MateriFolderPage() {
       setFileContent(null);
       setFileName("");
       setFileSize("");
-      setError("Berkas melebihi 900 KB. Pilih berkas yang lebih kecil agar isi asli dapat disimpan.");
+      setError("Berkas melebihi 5 MB. Pilih berkas yang lebih kecil agar isi asli dapat disimpan.");
     }
   };
 
@@ -353,7 +354,7 @@ export default function MateriFolderPage() {
             <h3>Unggah berkas materi</h3>
             {error && <p className="field-error" role="alert">{error}</p>}
             <div className="form-field">
-              <label htmlFor="mat-file">Pilih berkas asli (wajib, maks 900 KB)</label>
+              <label htmlFor="mat-file">Pilih berkas asli (wajib, maks 5 MB)</label>
               <input id="mat-file" type="file" className="input" onChange={onFilePick} />
             </div>
             <div className="form-field">

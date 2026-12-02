@@ -2,7 +2,12 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/app/lib/server/db";
 import { requirePermission } from "@/app/lib/server/auth";
-import { assertSameOrigin, handleApiError, jsonError, jsonOk } from "@/app/lib/server/api";
+import {
+  assertSameOrigin,
+  handleApiError,
+  jsonError,
+  jsonOk,
+} from "@/app/lib/server/api";
 import { parseWibDateTimeInput } from "@/app/lib/dates";
 
 /** Nilai netral saat kas belum pernah dikonfigurasi (bukan data contoh). */
@@ -29,7 +34,7 @@ export async function GET() {
           roles: { some: { role: { name: { not: "ADMIN" } } } },
         },
         select: { id: true, name: true, nrp: true },
-        orderBy: { name: "asc" },
+        orderBy: [{ nrp: { sort: "asc", nulls: "last" } }, { name: "asc" }],
       }),
     ]);
 
@@ -98,7 +103,10 @@ export async function POST(req: NextRequest) {
     if (raw?.kind === "setting") {
       const body = settingSchema.parse(raw);
       if (body.currentWeek > body.totalWeeks) {
-        return jsonError("Minggu berjalan tidak boleh melebihi total minggu", 400);
+        return jsonError(
+          "Minggu berjalan tidak boleh melebihi total minggu",
+          400,
+        );
       }
       const updated = await prisma.kasSetting.upsert({
         where: { id: 1 },
@@ -130,7 +138,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (!setting) {
-      return jsonError("Atur pengaturan kas terlebih dahulu sebelum mencatat iuran", 400);
+      return jsonError(
+        "Atur pengaturan kas terlebih dahulu sebelum mencatat iuran",
+        400,
+      );
     }
 
     const maxWeeks = setting.totalWeeks;
@@ -138,7 +149,10 @@ export async function POST(req: NextRequest) {
     const weeklyFee = setting.weeklyFee;
 
     if (body.week > maxWeeks || body.week > currentWeek) {
-      return jsonError(`Pembayaran hanya dapat dilakukan untuk minggu 1 sampai ${currentWeek}`, 400);
+      return jsonError(
+        `Pembayaran hanya dapat dilakukan untuk minggu 1 sampai ${currentWeek}`,
+        400,
+      );
     }
 
     if (body.paid === false) {

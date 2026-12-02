@@ -19,16 +19,6 @@ export const ROLE_TONE: Record<ClassRole, CategoryTone | undefined> = {
   Anggota: undefined,
 };
 
-const ROLE_ORDER: ClassRole[] = [
-  "Administrator",
-  "Komting",
-  "Sekretaris",
-  "Bendahara",
-  "PJ Mata Kuliah",
-  "Koord. Piket",
-  "Anggota",
-];
-
 export function getClassRoleLabel(roles: string[]): ClassRole {
   if (roles.includes("KETUA_KELAS")) return "Komting";
   if (roles.includes("SEKRETARIS")) return "Sekretaris";
@@ -39,12 +29,15 @@ export function getClassRoleLabel(roles: string[]): ClassRole {
   return "Anggota";
 }
 
-export function sortRoster<T extends { name: string; roles: string[] }>(users: T[]) {
+export function sortRoster<T extends { name: string; roles: string[]; nrp?: string | null }>(users: T[]) {
   return users
     .map((u) => ({ ...u, role: getClassRoleLabel(u.roles) }))
-    .sort(
-      (a, b) =>
-        ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) ||
-        a.name.localeCompare(b.name, "id")
-    );
+    .sort((a, b) => {
+      const aNrp = a.nrp ?? "";
+      const bNrp = b.nrp ?? "";
+      // Yang tidak punya NRP ditaruh paling bawah
+      if (aNrp && !bNrp) return -1;
+      if (!aNrp && bNrp) return 1;
+      return aNrp.localeCompare(bNrp, "id", { numeric: true }) || a.name.localeCompare(b.name, "id");
+    });
 }
