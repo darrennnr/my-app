@@ -1,14 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans } from "next/font/google";
+import { Schibsted_Grotesk, Young_Serif } from "next/font/google";
 import Providers from "./components/Providers";
 import { initScript } from "./lib/preferences";
 import { colors, darkColors, themeCss } from "./lib/theme";
 import "./globals.css";
 
-const plex = IBM_Plex_Sans({
+/* Teks: grotesk humanis yang tetap terbaca di ukuran kecil */
+const sans = Schibsted_Grotesk({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
-  variable: "--font-plex",
+  variable: "--font-sans",
+  display: "swap",
+});
+
+/* Judul: serif hangat, dipakai hemat untuk judul halaman dan bagian */
+const display = Young_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-display",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -28,7 +37,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // suppressHydrationWarning: atribut data-* pada <html> diisi skrip inline sebelum hydrate
-    <html lang="id" className={plex.variable} suppressHydrationWarning>
+    <html lang="id" className={`${sans.variable} ${display.variable}`} suppressHydrationWarning>
       <head>
         <style dangerouslySetInnerHTML={{ __html: themeCss }} />
         <script dangerouslySetInnerHTML={{ __html: initScript }} />

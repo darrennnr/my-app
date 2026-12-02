@@ -5,7 +5,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import type { CategoryTone, TaskStatus } from "../lib/data";
 import { formatDateLineWib } from "../lib/dates";
 import { cx, formatNumber } from "../lib/utils";
-import { BrandBlob, CapIcon, ChevronRightIcon } from "./icons";
+import { CapIcon, ChevronRightIcon } from "./icons";
 
 const noopSubscribe = () => () => {};
 const useClientMounted = () =>
@@ -27,8 +27,8 @@ export function DateLine({ week }: { week?: number }) {
   );
 }
 
-/** Judul halaman dengan ikon aksen */
-export function PageTitle({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/** Judul halaman (serif). Ikon diterima agar pemanggil lama tetap valid, tetapi tidak ditampilkan. */
+export function PageTitle({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
   return (
     <h2 className="page-title">
       {icon}
@@ -66,7 +66,7 @@ export function Chip({ tone, small, children }: { tone?: CategoryTone; small?: b
 
 type PillTone = "ok" | "bad" | "warn";
 
-/** Status berbentuk pil dengan titik warna */
+/** Status berbentuk cap: teks selalu menjelaskan maknanya, warna hanya penegas */
 export function Pill({ tone, small, children }: { tone: PillTone; small?: boolean; children: ReactNode }) {
   return (
     <span className={cx("pill", tone, small && "sm")}>
@@ -92,10 +92,10 @@ type StatCardProps = {
   variant?: "dark";
 };
 
-/** Kartu angka: label, nilai besar, dan aksesori kecil (ikon atau titik) */
+/** Satu kolom ringkasan: label, nilai, dan aksesori kecil. Digambar sebagai sel pada satu strip buku besar. */
 export function StatCard({ label, value, accessory, variant }: StatCardProps) {
   return (
-    <div className={cx("card stat", variant)}>
+    <div className={cx("stat", variant)}>
       <div className="top">
         <span>{label}</span>
         {accessory}
@@ -105,7 +105,7 @@ export function StatCard({ label, value, accessory, variant }: StatCardProps) {
   );
 }
 
-/** Grid kartu angka: 2 kolom (4 di layar lebar) atau 3 kolom tetap */
+/** Strip ringkasan: 2 kolom (4 di layar lebar) atau 3 kolom tetap */
 export function StatGrid({ cols = 4, children }: { cols?: 2 | 3 | 4; children: ReactNode }) {
   return <div className={cx("stat-grid", `cols-${cols}`)}>{children}</div>;
 }
@@ -130,12 +130,14 @@ export function ProgressBar({ value, tone = "accent", label }: ProgressBarProps)
   );
 }
 
-/** Logo topi toga di atas blob (splash & login) */
+/** Lambang topi toga + nama aplikasi (splash & login) */
 export function BrandMark() {
   return (
-    <div className="blob">
-      <BrandBlob className="bg" />
-      <CapIcon className="cap" size={120} />
-    </div>
+    <span className="brand">
+      <span className="brand-mark" aria-hidden>
+        <CapIcon size={26} />
+      </span>
+      <span className="brand-name">Portal Akademik</span>
+    </span>
   );
 }
