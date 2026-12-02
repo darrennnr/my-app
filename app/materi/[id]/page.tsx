@@ -174,7 +174,7 @@ export default function MateriFolderPage() {
 
   if (loading) {
     return (
-      <AppShell showSettings={false}>
+      <AppShell>
         <DateLine />
         <p className="empty">Memuat folder materi...</p>
       </AppShell>
@@ -183,7 +183,7 @@ export default function MateriFolderPage() {
 
   if (!folder) {
     return (
-      <AppShell showSettings={false}>
+      <AppShell>
         <div className="state-page">
           <div className="state-code" aria-hidden>
             404
@@ -201,7 +201,7 @@ export default function MateriFolderPage() {
   }
 
   return (
-    <AppShell showSettings={false}>
+    <AppShell>
       <DateLine />
 
       <div className="crumb">

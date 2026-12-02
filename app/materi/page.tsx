@@ -50,7 +50,7 @@ export default function MateriPage() {
   }, [materi, query, sort]);
 
   return (
-    <AppShell showSettings={false}>
+    <AppShell>
       <DateLine />
       <PageTitle icon={<DocIcon size={24} />}>Materi</PageTitle>
 

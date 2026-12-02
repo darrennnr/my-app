@@ -8,7 +8,6 @@ import { cx } from "../lib/utils";
 import {
   BellIcon,
   CalendarIcon,
-  CapIcon,
   CrossIcon,
   DocIcon,
   GearIcon,
@@ -53,10 +52,9 @@ const NAV: NavItem[] = [
 
 type AppShellProps = {
   children: ReactNode;
-  showSettings?: boolean;
 };
 
-export default function AppShell({ children, showSettings = true }: AppShellProps) {
+export default function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const { unreadCount } = useNotifications();
   const { user, hasPermission } = useSession();
@@ -124,17 +122,15 @@ export default function AppShell({ children, showSettings = true }: AppShellProp
             {classInfo ? `${classInfo.name} · ${classInfo.semester}` : "Portal Akademik"}
           </h1>
           <div className="actions">
-            {showSettings && (
-              <Link
-                href="/pengaturan"
-                className="icon-btn"
-                aria-label="Pengaturan"
-                title="Pengaturan"
-                aria-current={isActive("/pengaturan") ? "page" : undefined}
-              >
-                <GearIcon size={20} />
-              </Link>
-            )}
+            <Link
+              href="/pengaturan"
+              className="icon-btn"
+              aria-label="Pengaturan"
+              title="Pengaturan"
+              aria-current={isActive("/pengaturan") ? "page" : undefined}
+            >
+              <GearIcon size={20} />
+            </Link>
             <Link
               href="/notifikasi"
               className={cx("icon-btn", unreadCount > 0 && "has-dot")}
