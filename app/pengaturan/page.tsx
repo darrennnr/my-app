@@ -18,10 +18,9 @@ import {
   SunIcon,
   UserOutlineIcon,
 } from "../components/icons";
-import { useNotifications, usePreferences, useSession } from "../components/Providers";
+import { useClassInfo, useNotifications, usePreferences, useSession } from "../components/Providers";
 import { DateLine, PageTitle, SectionTitle } from "../components/ui";
 import { api } from "../lib/api-client";
-import { CLASS_NAME, SEMESTER } from "../lib/data";
 import type { FontScale, NotifyKey, ThemeMode } from "../lib/preferences";
 import { cx } from "../lib/utils";
 
@@ -137,8 +136,14 @@ const NOTIFY_OPTIONS: { key: NotifyKey; title: string; desc: string }[] = [
 export default function PengaturanPage() {
   const router = useRouter();
   const { user, logout, refresh } = useSession();
+  const { classInfo } = useClassInfo();
   const { prefs, setPref, setNotify, reset } = usePreferences();
   const { unreadCount } = useNotifications();
+  const [systemInfo, setSystemInfo] = useState<{
+    version: string;
+    database: "connected" | "disconnected";
+    engine: string;
+  } | null>(null);
 
   const [confirmOut, setConfirmOut] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -162,6 +167,17 @@ export default function PengaturanPage() {
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    void api.system.info().then((res) => {
+      if (active && res.ok) setSystemInfo(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!confirmOut) return;
@@ -310,7 +326,7 @@ export default function PengaturanPage() {
             <div className="info-row">
               <span className="k">Kelas</span>
               <span className="v">
-                {CLASS_NAME} · {SEMESTER}
+                {classInfo ? `${classInfo.name} · ${classInfo.semester}` : "—"}
               </span>
             </div>
             <div className="act-row" style={{ marginTop: "var(--sp-3)" }}>
@@ -390,11 +406,17 @@ export default function PengaturanPage() {
             </div>
             <div className="info-row">
               <span className="k">Versi</span>
-              <span className="v">1.0.0</span>
+              <span className="v">{systemInfo?.version ?? "Memuat..."}</span>
             </div>
             <div className="info-row">
               <span className="k">Data</span>
-              <span className="v">Database SQLite (Terhubung)</span>
+              <span className="v">
+                {systemInfo
+                  ? `Database ${systemInfo.engine} (${
+                      systemInfo.database === "connected" ? "Terhubung" : "Tidak terhubung"
+                    })`
+                  : "Memeriksa koneksi database..."}
+              </span>
             </div>
             <div className="act-row" style={{ marginTop: "var(--sp-3)" }}>
               <button

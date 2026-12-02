@@ -72,8 +72,8 @@ export default function MateriFolderPage() {
   const [title, setTitle] = useState("");
   const [fileName, setFileName] = useState("");
   const [fileKind, setFileKind] = useState<FileKind>("pdf");
-  const [fileSize, setFileSize] = useState("250 KB");
-  const [category, setCategory] = useState("Modul");
+  const [fileSize, setFileSize] = useState("");
+  const [category, setCategory] = useState("");
   const [fileContent, setFileContent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -126,21 +126,27 @@ export default function MateriFolderPage() {
       reader.readAsDataURL(file);
     } else {
       setFileContent(null);
-      setError("Berkas melebihi 900 KB; metadata disimpan tanpa isi biner penuh.");
+      setFileName("");
+      setFileSize("");
+      setError("Berkas melebihi 900 KB. Pilih berkas yang lebih kecil agar isi asli dapat disimpan.");
     }
   };
 
   const handleUpload = async (e: FormEvent) => {
     e.preventDefault();
     if (!folder || !title.trim()) return;
+    if (!fileContent || !fileName) {
+      setError("Pilih berkas asli yang akan diunggah terlebih dahulu.");
+      return;
+    }
     setBusy(true);
     setError("");
     const res = await api.materials.addFile(folder.id, {
       title: title.trim(),
-      fileName: fileName.trim() || `${title.trim()}.pdf`,
+      fileName,
       fileKind,
-      fileSize: fileSize.trim() || "120 KB",
-      category: category.trim() || "Materi",
+      fileSize: fileSize || null,
+      category: category.trim() || null,
       fileContent,
     });
     setBusy(false);
@@ -281,14 +287,20 @@ export default function MateriFolderPage() {
                   {KIND_LABEL[item.fileKind]} · {item.fileSize || "—"} · Diunggah {formatIndoShortDateWib(item.createdAt)}
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-ghost"
-                aria-label={`Unduh ${item.title}`}
-                onClick={() => downloadFile(item.id)}
-              >
-                <DownloadIcon size={18} />
-              </button>
+              {item.hasContent ? (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  aria-label={`Unduh ${item.title}`}
+                  onClick={() => downloadFile(item.id)}
+                >
+                  <DownloadIcon size={18} />
+                </button>
+              ) : (
+                <span className="muted" style={{ fontSize: "var(--fs-xs)" }}>
+                  Belum tersedia
+                </span>
+              )}
               {canManage && (
                 <button
                   type="button"
@@ -309,7 +321,9 @@ export default function MateriFolderPage() {
               type="button"
               className="card fm-tile"
               key={item.id}
-              onClick={() => downloadFile(item.id)}
+              onClick={() => item.hasContent && downloadFile(item.id)}
+              disabled={!item.hasContent}
+              title={item.hasContent ? "Unduh berkas" : "Berkas asli belum tersedia"}
               style={{ textAlign: "left" }}
             >
               <div className={`fm-ico ${item.fileKind}`}>
@@ -339,7 +353,7 @@ export default function MateriFolderPage() {
             <h3>Unggah berkas materi</h3>
             {error && <p className="field-error" role="alert">{error}</p>}
             <div className="form-field">
-              <label htmlFor="mat-file">Pilih berkas (opsional, maks 900 KB)</label>
+              <label htmlFor="mat-file">Pilih berkas asli (wajib, maks 900 KB)</label>
               <input id="mat-file" type="file" className="input" onChange={onFilePick} />
             </div>
             <div className="form-field">
@@ -392,7 +406,7 @@ export default function MateriFolderPage() {
               <button type="button" className="btn btn-outline" onClick={() => setShowUpload(false)}>
                 Batal
               </button>
-              <button type="submit" className="btn btn-solid" disabled={busy || !title.trim()}>
+              <button type="submit" className="btn btn-solid" disabled={busy || !title.trim() || !fileContent}>
                 {busy ? "Menyimpan..." : "Simpan"}
               </button>
             </div>

@@ -43,9 +43,12 @@ export type TaskDto = {
   title: string;
   description: string | null;
   dosen: string | null;
+  type: string;
   openedAt: string | null;
   dueAt: string;
   fileName: string | null;
+  fileMime: string | null;
+  hasAttachment: boolean;
   status: string;
   myStatus: string;
   mySubmittedAt?: string | null;
@@ -92,6 +95,7 @@ export type MaterialFileDto = {
   fileKind: "folder" | "pdf" | "doc" | "img" | "zip";
   fileSize: string | null;
   category: string | null;
+  hasContent: boolean;
   createdAt: string;
 };
 
@@ -195,6 +199,7 @@ export type ProfileDto = {
   faculty: string | null;
   batch: string | null;
   advisor: string | null;
+  isActive: boolean;
   roles: string[];
 };
 
@@ -268,11 +273,22 @@ export const api = {
 
   profile: {
     get: () =>
-      request<{ profile: ProfileDto; classInfo: ClassInfoDto; roster: RosterStudentDto[] }>(
+      request<{ profile: ProfileDto; classInfo: ClassInfoDto | null; roster: RosterStudentDto[] }>(
         "/api/profile"
       ),
     update: (data: Partial<ProfileDto>) =>
       request<ProfileDto>("/api/profile", { method: "PATCH", body: JSON.stringify(data) }),
+  },
+
+  classInfo: {
+    get: () => request<ClassInfoDto | null>("/api/class-info"),
+  },
+
+  system: {
+    info: () =>
+      request<{ version: string; database: "connected" | "disconnected"; engine: string }>(
+        "/api/system-info"
+      ),
   },
 
   preferences: {

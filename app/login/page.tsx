@@ -3,10 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { EyeIcon, EyeOffIcon, MoonIcon, SunIcon } from "../components/icons";
-import { usePreferences, useSession } from "../components/Providers";
+import { useClassInfo, usePreferences, useSession } from "../components/Providers";
 import { BrandMark } from "../components/ui";
 import { api } from "../lib/api-client";
-import { CLASS_NAME } from "../lib/data";
 import { pad2 } from "../lib/utils";
 
 const formatClock = (date: Date) =>
@@ -19,6 +18,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { resolvedTheme, toggleTheme } = usePreferences();
   const { refresh } = useSession();
+  const { classInfo } = useClassInfo();
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -105,7 +105,9 @@ export default function LoginPage() {
         <section className="login-sheet" aria-labelledby="login-title">
           <BrandMark />
           <h1 id="login-title">Masuk</h1>
-          <p className="login-lead">Pakai email atau NRP yang terdaftar di kelas {CLASS_NAME}.</p>
+          <p className="login-lead">
+            Pakai email atau NRP yang terdaftar{classInfo ? ` di kelas ${classInfo.name}` : ""}.
+          </p>
 
           {/* method="post": password tidak ikut ke URL bila form terkirim sebelum halaman siap */}
           <form className="login-form" method="post" onSubmit={handleSubmit} noValidate>

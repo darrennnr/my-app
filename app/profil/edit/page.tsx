@@ -9,7 +9,7 @@ import { useSession } from "../../components/Providers";
 import { DateLine, PageTitle, SectionTitle } from "../../components/ui";
 import { api, type ClassInfoDto, type ProfileDto } from "../../lib/api-client";
 import { getClassRoleLabel } from "../../lib/kelas";
-import { STUDY_PROGRAM, type ProfileForm } from "../../lib/profile";
+import type { ProfileForm } from "../../lib/profile";
 
 function ReadonlyField({ name, label, value, hint }: { name: string; label: string; value: string; hint?: string }) {
   const hintId = `${name}-hint`;
@@ -281,9 +281,9 @@ export default function EditProfilPage() {
           <div className="form-grid two">
             <ReadonlyField name="nama" label="Nama lengkap" value={profile.name} hint="Diubah lewat administrator." />
             <ReadonlyField name="nrp" label="NRP" value={profile.nrp || "—"} />
-            <ReadonlyField name="kelas" label="Kelas" value={classInfo?.name ?? "TRI B 2026"} />
+            <ReadonlyField name="kelas" label="Kelas" value={classInfo?.name ?? "—"} />
             <ReadonlyField name="peran" label="Peran di kelas" value={getClassRoleLabel(profile.roles)} />
-            <ReadonlyField name="prodi" label="Program studi" value={profile.studyProgram || STUDY_PROGRAM} />
+            <ReadonlyField name="prodi" label="Program studi" value={profile.studyProgram || "—"} />
           </div>
         </section>
 

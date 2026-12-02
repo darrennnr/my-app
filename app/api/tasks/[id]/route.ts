@@ -20,9 +20,11 @@ export async function GET(
     });
     if (!task) return jsonError("Tugas tidak ditemukan", 404);
 
+    const { fileContent, ...taskData } = task;
     const myRecord = task.statuses[0] ?? null;
     return jsonOk({
-      ...task,
+      ...taskData,
+      hasAttachment: Boolean(fileContent),
       myStatus: myRecord?.status ?? "pending",
       mySubmittedAt: myRecord?.submittedAt ?? null,
       myFileName: myRecord?.fileName ?? null,

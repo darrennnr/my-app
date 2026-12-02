@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { CLASS_NAME, SEMESTER } from "../lib/data";
 import { cx } from "../lib/utils";
 import {
   BellIcon,
@@ -21,7 +20,7 @@ import {
   UserIcon,
   WalletIcon,
 } from "./icons";
-import { useNotifications, useSession } from "./Providers";
+import { useClassInfo, useNotifications, useSession } from "./Providers";
 
 const MANAGE_PERMS = [
   "schedule.manage",
@@ -60,6 +59,7 @@ export default function AppShell({ children, showSettings = true }: AppShellProp
   const pathname = usePathname();
   const { unreadCount } = useNotifications();
   const { user, hasPermission } = useSession();
+  const { classInfo } = useClassInfo();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -120,7 +120,7 @@ export default function AppShell({ children, showSettings = true }: AppShellProp
       <div className="stage">
         <header className="topbar">
           <h1>
-            {CLASS_NAME} · {SEMESTER}
+            {classInfo ? `${classInfo.name} · ${classInfo.semester}` : "Portal Akademik"}
           </h1>
           <div className="actions">
             {showSettings && (

@@ -6,6 +6,7 @@ import { CheckIcon, ClockIcon, CrossIcon, PlusIcon, SearchIcon, TrashIcon, Walle
 import { useSession } from "../components/Providers";
 import { Chip, DateLine, Money, PageTitle, Pill, ProgressBar, SectionTitle, StatCard, StatGrid } from "../components/ui";
 import { api, type KasDataDto } from "../lib/api-client";
+import { todayDateInputWib } from "../lib/dates";
 import { summarizeKasData, withRunningBalance } from "../lib/kas";
 import { cx, formatRupiah } from "../lib/utils";
 
@@ -29,7 +30,7 @@ export default function KasPage() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [showExpModal, setShowExpModal] = useState(false);
-  const [expDate, setExpDate] = useState("2026-12-01");
+  const [expDate, setExpDate] = useState(() => todayDateInputWib());
   const [expNote, setExpNote] = useState("");
   const [expCategory, setExpCategory] = useState("Kebutuhan");
   const [expAmount, setExpAmount] = useState("");

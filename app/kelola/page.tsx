@@ -14,7 +14,7 @@ import {
   TasksIcon,
   TrashIcon,
 } from "../components/icons";
-import { useSession } from "../components/Providers";
+import { useClassInfo, useSession } from "../components/Providers";
 import { Chip, DateLine, PageTitle } from "../components/ui";
 import {
   api,
@@ -403,11 +403,19 @@ type TaskDraft = {
   title: string;
   courseId: string;
   dosen: string;
+  type: string;
   dueAt: string;
-  fileName: string;
   description: string;
   status: string;
 };
+
+const MAX_ATTACHMENT_BYTES = 1_500_000;
+
+function formatAttachmentSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 function toDateTimeLocalWib(iso?: string): string {
   const d = iso ? new Date(iso) : new Date(Date.now() + 3 * 86_400_000);
@@ -431,14 +439,41 @@ function TaskForm({
     title: item?.title ?? "",
     courseId: item?.courseId ?? "",
     dosen: item?.dosen ?? "",
+    type: item?.type ?? "Individu",
     dueAt: toDateTimeLocalWib(item?.dueAt),
-    fileName: item?.fileName ?? "",
     description: item?.description ?? "",
     status: item?.status ?? "open",
   });
+  const [attachment, setAttachment] = useState<{ content: string; name: string; mime: string; size: number } | null>(null);
+  const [fileError, setFileError] = useState("");
   const [errors, setErrors] = useState<Errors<TaskDraft>>({});
   const [serverError, setServerError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const onFilePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setServerError("");
+    setFileError("");
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setAttachment(null);
+      setFileError(`Berkas maksimal ${formatAttachmentSize(MAX_ATTACHMENT_BYTES)}.`);
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") return;
+      setAttachment({
+        content: reader.result,
+        name: file.name,
+        mime: file.type || "application/octet-stream",
+        size: file.size,
+      });
+    };
+    reader.onerror = () => setFileError("Gagal membaca berkas.");
+    reader.readAsDataURL(file);
+  };
 
   const onCourseSelect = (courseId: string) => {
     const found = courses.find((c) => c.id === courseId);
@@ -459,15 +494,20 @@ function TaskForm({
     if (Object.keys(found).length > 0) return;
 
     setBusy(true);
-    const payload = {
+    const payload: Record<string, unknown> = {
       title: draft.title.trim(),
       courseId: draft.courseId || null,
       dosen: draft.dosen.trim() || null,
+      type: draft.type,
       dueAt: draft.dueAt,
-      fileName: draft.fileName.trim() || "Lampiran.pdf",
       description: draft.description.trim() || null,
       status: draft.status,
     };
+    if (attachment) {
+      payload.fileName = attachment.name;
+      payload.fileMime = attachment.mime;
+      payload.fileContent = attachment.content;
+    }
     const res = item
       ? await api.tasks.update(item.id, payload)
       : await api.tasks.create(payload);
@@ -513,14 +553,35 @@ function TaskForm({
       <Field name="dueAt" label="Batas pengumpulan (WIB)" error={errors.dueAt}>
         <input className="input" type="datetime-local" {...field("dueAt", errors.dueAt)} />
       </Field>
+      <Field name="type" label="Tipe tugas">
+        <select className="input" {...field("type")}>
+          <option value="Individu">Individu</option>
+          <option value="Kelompok">Kelompok</option>
+        </select>
+      </Field>
       <Field name="status" label="Status tugas">
         <select className="input" {...field("status")}>
           <option value="open">Dibuka</option>
           <option value="closed">Ditutup</option>
         </select>
       </Field>
-      <Field name="fileName" label="Nama berkas lampiran" wide hint="Kosongkan untuk memakai “Lampiran.pdf”">
-        <input className="input" placeholder="Contoh: Soal_Matriks.pdf" {...field("fileName")} />
+      <Field
+        name="attachment"
+        label="Berkas lampiran asli"
+        error={fileError}
+        wide
+        hint={
+          item?.hasAttachment
+            ? `Lampiran saat ini: ${item.fileName ?? "berkas"}. Pilih berkas baru hanya jika ingin menggantinya.`
+            : `Opsional, maksimal ${formatAttachmentSize(MAX_ATTACHMENT_BYTES)}. Berkas disimpan di database.`
+        }
+      >
+        <input id="mg-attachment" type="file" className="input" onChange={onFilePick} />
+        {attachment && (
+          <p className="field-hint">
+            Dipilih: {attachment.name} ({formatAttachmentSize(attachment.size)})
+          </p>
+        )}
       </Field>
       <Field name="description" label="Deskripsi / instruksi" wide>
         <textarea className="ann-input" rows={3} {...field("description")} />
@@ -535,11 +596,13 @@ type MateriDraft = { title: string; dosen: string; courseId: string; semester: s
 function MateriForm({
   item,
   courses,
+  defaultSemester,
   onClose,
   onDone,
 }: {
   item: MaterialFolderDto | null;
   courses: CourseDto[];
+  defaultSemester: string;
   onClose: () => void;
   onDone: (isEdit: boolean) => void;
 }) {
@@ -547,7 +610,7 @@ function MateriForm({
     title: item?.title ?? "",
     dosen: item?.dosen ?? "",
     courseId: item?.courseId ?? "",
-    semester: item?.semester ?? "Semester 1",
+    semester: item?.semester ?? defaultSemester,
   });
   const [errors, setErrors] = useState<Errors<MateriDraft>>({});
   const [serverError, setServerError] = useState("");
@@ -576,7 +639,7 @@ function MateriForm({
       title: draft.title.trim(),
       dosen: draft.dosen.trim(),
       courseId: draft.courseId || null,
-      semester: draft.semester.trim() || "Semester 1",
+      semester: draft.semester.trim() || defaultSemester || undefined,
     };
     const res = item
       ? await api.materials.updateFolder(item.id, payload)
@@ -632,6 +695,7 @@ type ConfirmState = { title: string; text: string; label: string; danger?: boole
 
 export default function KelolaPage() {
   const { loading: sessionLoading, hasPermission } = useSession();
+  const { classInfo } = useClassInfo();
 
   const canSchedule = hasPermission("schedule.manage");
   const canTasks = hasPermission("task.manage");
@@ -908,6 +972,7 @@ export default function KelolaPage() {
           key={editor.id ?? "new-materi"}
           item={materi.find((m) => m.id === editor.id) ?? null}
           courses={courses}
+          defaultSemester={classInfo?.semester ?? ""}
           onClose={closeEditor}
           onDone={done}
         />

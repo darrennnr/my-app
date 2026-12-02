@@ -22,7 +22,7 @@ const display = Young_Serif({
 
 export const metadata: Metadata = {
   title: "Portal Akademik",
-  description: "Portal akademik mahasiswa TRI B 2026",
+  description: "Portal akademik mahasiswa: jadwal, tugas, materi, kas, dan pengumuman kelas.",
 };
 
 export const viewport: Viewport = {

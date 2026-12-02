@@ -7,7 +7,6 @@ import { EditIcon, IdIcon, MailIcon, MapPinIcon, PhoneIcon, UserIcon, UserOutlin
 import { Chip, DateLine, PageTitle, SectionTitle } from "../components/ui";
 import { api, type ClassInfoDto, type ProfileDto, type RosterStudentDto } from "../lib/api-client";
 import { ROLE_TONE, getClassRoleLabel, sortRoster } from "../lib/kelas";
-import { STUDY_PROGRAM } from "../lib/profile";
 import { cx } from "../lib/utils";
 
 /** Halaman profil mahasiswa */
@@ -45,9 +44,9 @@ export default function ProfilPage() {
     );
   }
 
-  const className = classInfo?.name ?? "TRI B 2026";
-  const semester = classInfo?.semester ?? "Semester 1";
-  const prodi = profile.studyProgram || STUDY_PROGRAM;
+  const className = classInfo?.name ?? "—";
+  const semester = classInfo?.semester ?? "—";
+  const prodi = profile.studyProgram || "—";
   const roleLabel = getClassRoleLabel(profile.roles);
 
   const academicRows = [
@@ -56,8 +55,8 @@ export default function ProfilPage() {
     { k: "Kelas", v: className },
     { k: "Peran di Kelas", v: roleLabel },
     { k: "Program Studi", v: prodi },
-    { k: "Fakultas", v: profile.faculty || "Vokasi" },
-    { k: "Angkatan", v: profile.batch || "2026" },
+    { k: "Fakultas", v: profile.faculty || "—" },
+    { k: "Angkatan", v: profile.batch || "—" },
     { k: "Semester", v: semester },
     { k: "Dosen Wali", v: profile.advisor || "—" },
   ];
@@ -91,8 +90,8 @@ export default function ProfilPage() {
             <Chip small tone="blue">
               {semester}
             </Chip>
-            <Chip small tone="green">
-              Status: Aktif
+            <Chip small tone={profile.isActive ? "green" : "pink"}>
+              Status: {profile.isActive ? "Aktif" : "Nonaktif"}
             </Chip>
             <Chip small>{prodi}</Chip>
           </div>

@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import AppShell from "../../components/AppShell";
 import { ArrowLeftIcon, CapIcon, IdIcon, PrinterIcon } from "../../components/icons";
 import { DateLine, PageTitle } from "../../components/ui";
 import { api, type ClassInfoDto, type ProfileDto } from "../../lib/api-client";
 import { getClassRoleLabel } from "../../lib/kelas";
-import { STUDY_PROGRAM, VALID_THRU } from "../../lib/profile";
 
 /** Kartu identitas mahasiswa digital yang siap dicetak */
 export default function KartuMahasiswaPage() {
@@ -39,9 +39,12 @@ export default function KartuMahasiswaPage() {
     );
   }
 
-  const className = classInfo?.name ?? "TRI B 2026";
-  const prodi = profile.studyProgram || STUDY_PROGRAM;
+  const className = classInfo?.name ?? "—";
+  const prodi = profile.studyProgram || "—";
   const nrp = profile.nrp || "—";
+  const qrValue = profile.nrp
+    ? `PORTAL-AKADEMIK|NRP:${profile.nrp}|NAMA:${profile.name}`
+    : `PORTAL-AKADEMIK|EMAIL:${profile.email}|NAMA:${profile.name}`;
 
   return (
     <AppShell>
@@ -61,7 +64,7 @@ export default function KartuMahasiswaPage() {
             <div>
               <div className="t">KARTU TANDA MAHASISWA</div>
               <div className="s">
-                Portal Akademik · {className} · {classInfo?.academicYear ?? "2026/2027"}
+                Portal Akademik · {className} · {classInfo?.academicYear ?? "—"}
               </div>
             </div>
           </div>
@@ -92,7 +95,9 @@ export default function KartuMahasiswaPage() {
               </div>
               <div className="id-field">
                 <div className="k">Peran / Status</div>
-                <div className="v">{getClassRoleLabel(profile.roles)} · Aktif</div>
+                <div className="v">
+                  {getClassRoleLabel(profile.roles)} · {profile.isActive ? "Aktif" : "Nonaktif"}
+                </div>
               </div>
             </div>
           </div>
@@ -100,20 +105,22 @@ export default function KartuMahasiswaPage() {
           <div className="id-foot">
             <div>
               <div className="k" style={{ fontSize: "var(--fs-2xs)", color: "var(--muted)" }}>
-                Berlaku hingga
+                Tahun akademik
               </div>
               <div className="v" style={{ fontSize: "var(--fs-sm)", fontWeight: 500 }}>
-                {VALID_THRU}
+                {classInfo?.academicYear ?? "—"}
               </div>
             </div>
 
-            <svg className="id-qr" viewBox="0 0 32 32" aria-label={`Kode verifikasi ${nrp}`}>
-              <rect width="32" height="32" fill="none" />
-              <path
-                fill="currentColor"
-                d="M2 2h10v10H2zm2 2v6h6V4zm2 2h2v2H6zm14-4h10v10H20zm2 2v6h6V4zm2 2h2v2h-2zM2 20h10v10H2zm2 2v6h6v-6zm2 2h2v2H6zm8-10h4v2h-4zm4 2h2v4h-2zm-4 4h2v2h-2zm6-6h2v2h-2zm2 2h4v2h-4zm0 4h2v4h-2zm-4 2h2v4h-2zm2 4h6v2h-6zm4-4h2v2h-2zm-10 4h4v2h-4zm4 2h2v4h-2zm-4 2h2v2h-2z"
-              />
-            </svg>
+            <QRCodeSVG
+              className="id-qr"
+              value={qrValue}
+              size={84}
+              level="M"
+              bgColor="transparent"
+              fgColor="currentColor"
+              aria-label={`Kode verifikasi ${nrp}`}
+            />
           </div>
         </article>
 

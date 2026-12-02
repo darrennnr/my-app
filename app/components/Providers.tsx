@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { api, type NotificationDto, type SessionUserDto } from "../lib/api-client";
+import { api, type ClassInfoDto, type NotificationDto, type SessionUserDto } from "../lib/api-client";
 import { isNotifEnabled, type AppNotification, type NotifType } from "../lib/notifications";
 import {
   applyPrefs,
@@ -90,6 +90,51 @@ function SessionProvider({ children }: { children: ReactNode }) {
 export function useSession() {
   const ctx = useContext(SessionContext);
   if (!ctx) throw new Error("useSession harus dipakai di dalam <Providers>");
+  return ctx;
+}
+
+/* ---------- Identitas kelas (dari tabel ClassInfo) ---------- */
+type ClassInfoContextValue = {
+  classInfo: ClassInfoDto | null;
+  loading: boolean;
+  refresh: () => Promise<void>;
+};
+
+const ClassInfoContext = createContext<ClassInfoContextValue | null>(null);
+
+function ClassInfoProvider({ children }: { children: ReactNode }) {
+  const [classInfo, setClassInfo] = useState<ClassInfoDto | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    const res = await api.classInfo.get();
+    setClassInfo(res.ok ? res.data : null);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void api.classInfo.get().then((res) => {
+      if (!active) return;
+      setClassInfo(res.ok ? res.data : null);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const value = useMemo<ClassInfoContextValue>(
+    () => ({ classInfo, loading, refresh }),
+    [classInfo, loading, refresh]
+  );
+
+  return <ClassInfoContext.Provider value={value}>{children}</ClassInfoContext.Provider>;
+}
+
+export function useClassInfo() {
+  const ctx = useContext(ClassInfoContext);
+  if (!ctx) throw new Error("useClassInfo harus dipakai di dalam <Providers>");
   return ctx;
 }
 
@@ -308,9 +353,11 @@ export function useNotifications() {
 export default function Providers({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
-      <PreferencesProvider>
-        <NotificationsProvider>{children}</NotificationsProvider>
-      </PreferencesProvider>
+      <ClassInfoProvider>
+        <PreferencesProvider>
+          <NotificationsProvider>{children}</NotificationsProvider>
+        </PreferencesProvider>
+      </ClassInfoProvider>
     </SessionProvider>
   );
 }

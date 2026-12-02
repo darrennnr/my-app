@@ -23,9 +23,11 @@ export async function GET(req: NextRequest) {
 
     return jsonOk(
       tasks.map((t) => {
+        const { fileContent, ...task } = t;
         const myRecord = t.statuses.find((s) => s.userId === session.id);
         return {
-          ...t,
+          ...task,
+          hasAttachment: Boolean(fileContent),
           myStatus: myRecord?.status ?? "pending",
           mySubmittedAt: myRecord?.submittedAt ?? null,
           myFileName: myRecord?.fileName ?? null,
@@ -43,9 +45,12 @@ const createSchema = z.object({
   courseId: z.string().optional().nullable(),
   description: z.string().trim().max(2000).optional().nullable(),
   dosen: z.string().trim().max(120).optional().nullable(),
+  type: z.enum(["Individu", "Kelompok"]).optional(),
   openedAt: z.string().optional().nullable(),
   dueAt: z.string().min(1, "Tenggat tugas wajib diisi"),
   fileName: z.string().trim().max(200).optional().nullable(),
+  fileMime: z.string().trim().max(120).optional().nullable(),
+  fileContent: z.string().max(2_100_000).optional().nullable(), // data URL berkas asli (maks ~1,5 MB)
   status: z.enum(["open", "closed"]).optional(),
 });
 
@@ -71,9 +76,12 @@ export async function POST(req: NextRequest) {
         courseId: body.courseId || null,
         description: body.description || null,
         dosen: body.dosen || null,
+        type: body.type || "Individu",
         dueAt: dueDate,
         openedAt: openedDate,
-        fileName: body.fileName || "Lampiran.pdf",
+        fileName: body.fileContent ? body.fileName || null : null,
+        fileMime: body.fileContent ? body.fileMime || null : null,
+        fileContent: body.fileContent || null,
         status: body.status || "open",
         createdById: session.id,
       },
@@ -100,7 +108,11 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return jsonOk({ ...task, statuses: [], myStatus: "pending" }, 201);
+    const { fileContent, ...taskData } = task;
+    return jsonOk(
+      { ...taskData, hasAttachment: Boolean(fileContent), statuses: [], myStatus: "pending" },
+      201
+    );
   } catch (err) {
     return handleApiError(err);
   }
@@ -119,7 +131,10 @@ export async function PATCH(req: NextRequest) {
     if (body.courseId !== undefined) data.courseId = body.courseId || null;
     if (body.description !== undefined) data.description = body.description || null;
     if (body.dosen !== undefined) data.dosen = body.dosen || null;
-    if (body.fileName !== undefined) data.fileName = body.fileName || "Lampiran.pdf";
+    if (body.type !== undefined) data.type = body.type;
+    if (body.fileName !== undefined) data.fileName = body.fileName || null;
+    if (body.fileMime !== undefined) data.fileMime = body.fileMime || null;
+    if (body.fileContent !== undefined) data.fileContent = body.fileContent || null;
     if (body.status !== undefined) data.status = body.status;
     if (body.dueAt !== undefined) {
       const d = parseWibDateTimeInput(body.dueAt);
@@ -141,7 +156,8 @@ export async function PATCH(req: NextRequest) {
       data,
       include: { course: true },
     });
-    return jsonOk(updated);
+    const { fileContent, ...taskData } = updated;
+    return jsonOk({ ...taskData, hasAttachment: Boolean(fileContent) });
   } catch (err) {
     return handleApiError(err);
   }

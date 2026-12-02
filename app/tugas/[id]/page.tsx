@@ -8,30 +8,25 @@ import {
   ArrowLeftIcon,
   CapIcon,
   CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   ClockIcon,
   DownloadIcon,
   FilePdfIcon,
   TasksIcon,
 } from "../../components/icons";
+import { useClassInfo } from "../../components/Providers";
 import { Chip, DateLine, PageTitle, SectionTitle, StatusPill } from "../../components/ui";
 import { api, type TaskDto } from "../../lib/api-client";
-import { CLASS_NAME, SEMESTER } from "../../lib/data";
 import { daysDiffWib, formatIndoDateWib, formatIndoFullDateTimeWib } from "../../lib/dates";
 import { cx } from "../../lib/utils";
-
-const PAPER_LINES = [100, 93, 97, 74, 100, 89, 96, 61, 100, 85, 92, 68];
-const TOTAL_PAGES = 3;
 
 /** Halaman detail tugas (window) */
 export default function TugasDetailPage() {
   const params = useParams<{ id: string }>();
   const rawId = Array.isArray(params?.id) ? params.id[0] : params?.id;
 
+  const { classInfo } = useClassInfo();
   const [task, setTask] = useState<TaskDto | null>(null);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -92,7 +87,11 @@ export default function TugasDetailPage() {
 
   const courseName = task.course?.name ?? "Umum";
   const dosenName = task.dosen || task.course?.lecturer || "—";
-  const sksLabel = `${task.course?.sks ?? 3} SKS`;
+  const sksLabel = task.course ? `${task.course.sks} SKS` : null;
+  const attachmentUrl = `/api/tasks/${encodeURIComponent(task.id)}/attachment`;
+  const isPdf =
+    task.fileMime === "application/pdf" || /\.pdf$/i.test(task.fileName ?? "");
+  const isImage = Boolean(task.fileMime?.startsWith("image/"));
 
   const handleMarkDone = async () => {
     setError("");
@@ -107,7 +106,7 @@ export default function TugasDetailPage() {
   };
 
   const downloadAttachment = () => {
-    window.location.href = `/api/tasks/${encodeURIComponent(task.id)}/attachment`;
+    window.location.href = attachmentUrl;
   };
 
   return (
@@ -143,13 +142,17 @@ export default function TugasDetailPage() {
                 <div className="name">{courseName}</div>
                 <div className="sub">{dosenName}</div>
                 <div className="chips">
-                  <Chip small>{sksLabel}</Chip>
-                  <Chip small tone="blue">
-                    {SEMESTER}
-                  </Chip>
-                  <Chip small tone="peach">
-                    {CLASS_NAME}
-                  </Chip>
+                  {sksLabel && <Chip small>{sksLabel}</Chip>}
+                  {classInfo && (
+                    <>
+                      <Chip small tone="blue">
+                        {classInfo.semester}
+                      </Chip>
+                      <Chip small tone="peach">
+                        {classInfo.name}
+                      </Chip>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -168,7 +171,7 @@ export default function TugasDetailPage() {
               <div className="soft">
                 <div className="info-row">
                   <span className="k">Tipe</span>
-                  <span className="v">Individu</span>
+                  <span className="v">{task.type || "—"}</span>
                 </div>
                 <div className="info-row">
                   <span className="k">Dibuka</span>
@@ -199,10 +202,12 @@ export default function TugasDetailPage() {
                   {busy ? "Menyimpan..." : "Tandai Selesai"}
                 </button>
               )}
-              <button type="button" className="btn btn-outline" onClick={downloadAttachment}>
-                <DownloadIcon size={18} />
-                Unduh Lampiran
-              </button>
+              {task.hasAttachment && (
+                <button type="button" className="btn btn-outline" onClick={downloadAttachment}>
+                  <DownloadIcon size={18} />
+                  Unduh Lampiran
+                </button>
+              )}
             </div>
             {error && (
               <p className="field-error" role="alert">
@@ -215,58 +220,43 @@ export default function TugasDetailPage() {
           <div className="win-col">
             <div>
               <SectionTitle>Lampiran</SectionTitle>
-              <div className="pdf">
-                <div className="pdf-bar">
-                  <FilePdfIcon size={20} />
-                  <span className="fname">{task.fileName || "Lampiran.pdf"}</span>
-                  <span className="sz">PDF</span>
-                  <button type="button" className="btn-ghost" aria-label="Unduh lampiran" onClick={downloadAttachment}>
-                    <DownloadIcon size={18} />
-                  </button>
-                </div>
-
-                <div className="pdf-canvas">
-                  <div className="paper">
-                    <div style={{ fontSize: "var(--fs-xs)", fontWeight: 600, color: "var(--ink)", marginBottom: 6 }}>
-                      {page === 1
-                        ? task.title
-                        : page === 2
-                          ? `Petunjuk: ${courseName}`
-                          : `Lampiran · Halaman ${page}`}
-                    </div>
-                    <div className="ln h" style={{ width: `${page === 1 ? 68 : page === 2 ? 82 : 54}%` }} />
-                    <div className="ln" style={{ width: `${page === 2 ? 60 : 38}%` }} />
-                    <div className="gap" />
-                    {PAPER_LINES.map((width, i) => (
-                      <div key={i} className="ln" style={{ width: `${((width + page * 7) % 40) + 58}%` }} />
-                    ))}
+              {task.hasAttachment ? (
+                <div className="pdf">
+                  <div className="pdf-bar">
+                    <FilePdfIcon size={20} />
+                    <span className="fname">{task.fileName || "Lampiran"}</span>
+                    <span className="sz">{isPdf ? "PDF" : isImage ? "Gambar" : "Berkas"}</span>
+                    <button type="button" className="btn-ghost" aria-label="Unduh lampiran" onClick={downloadAttachment}>
+                      <DownloadIcon size={18} />
+                    </button>
                   </div>
-                </div>
 
-                <div className="pdf-foot">
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    aria-label="Halaman sebelumnya"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    <ChevronLeftIcon size={18} />
-                  </button>
-                  <span>
-                    Halaman {page} dari {TOTAL_PAGES}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    aria-label="Halaman berikutnya"
-                    disabled={page >= TOTAL_PAGES}
-                    onClick={() => setPage((p) => Math.min(TOTAL_PAGES, p + 1))}
-                  >
-                    <ChevronRightIcon size={18} />
-                  </button>
+                  {isPdf ? (
+                    <iframe
+                      src={`${attachmentUrl}?inline=1`}
+                      title={`Lampiran ${task.fileName ?? task.title}`}
+                      style={{ width: "100%", height: 420, border: 0, display: "block" }}
+                    />
+                  ) : isImage ? (
+                    <div className="pdf-canvas">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`${attachmentUrl}?inline=1`}
+                        alt={`Lampiran ${task.fileName ?? task.title}`}
+                        style={{ maxWidth: "100%", borderRadius: "var(--r-md)" }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="pdf-canvas">
+                      <p className="empty">
+                        Pratinjau tidak tersedia untuk jenis berkas ini. Unduh lampiran untuk membukanya.
+                      </p>
+                    </div>
+                  )}
                 </div>
-              </div>
+              ) : (
+                <p className="empty">Belum ada lampiran untuk tugas ini.</p>
+              )}
             </div>
 
             <div>

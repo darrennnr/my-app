@@ -26,6 +26,7 @@ export async function GET(
             fileKind: true,
             fileSize: true,
             category: true,
+            fileContent: true,
             createdAt: true,
             updatedAt: true,
           },
@@ -33,7 +34,13 @@ export async function GET(
       },
     });
     if (!folder) return jsonError("Folder materi tidak ditemukan", 404);
-    return jsonOk(folder);
+    return jsonOk({
+      ...folder,
+      materials: folder.materials.map(({ fileContent, ...item }) => ({
+        ...item,
+        hasContent: Boolean(fileContent),
+      })),
+    });
   } catch (err) {
     return handleApiError(err);
   }
@@ -69,8 +76,8 @@ export async function POST(
         title: body.title,
         fileName: body.fileName,
         fileKind: body.fileKind,
-        fileSize: body.fileSize || "120 KB",
-        category: body.category || "Materi",
+        fileSize: body.fileSize || null,
+        category: body.category || null,
         description: body.description || null,
         fileContent: body.fileContent || null,
         uploadedById: session.id,

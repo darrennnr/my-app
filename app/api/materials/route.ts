@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
         title: body.title,
         dosen: body.dosen,
         courseId: body.courseId || null,
-        semester: body.semester || "Semester 1",
+        ...(body.semester ? { semester: body.semester } : {}),
       },
       include: { _count: { select: { materials: true } } },
     });
@@ -86,7 +86,7 @@ export async function PATCH(req: NextRequest) {
         ...(body.title !== undefined ? { title: body.title } : {}),
         ...(body.dosen !== undefined ? { dosen: body.dosen } : {}),
         ...(body.courseId !== undefined ? { courseId: body.courseId || null } : {}),
-        ...(body.semester !== undefined ? { semester: body.semester } : {}),
+        ...(body.semester ? { semester: body.semester } : {}),
       },
     });
     return jsonOk(updated);

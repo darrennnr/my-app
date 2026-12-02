@@ -24,18 +24,11 @@ export async function GET() {
       }),
     ]);
 
-    return jsonOk({
-      setting: setting ?? {
-        id: 1,
-        weeklyFee: 5000,
-        initialBalance: 50000,
-        currentWeek: 3,
-        totalWeeks: 8,
-      },
-      payments,
-      expenses,
-      users,
-    });
+    if (!setting) {
+      return jsonError("Pengaturan kas belum tersedia di database", 404);
+    }
+
+    return jsonOk({ setting, payments, expenses, users });
   } catch (err) {
     return handleApiError(err);
   }
@@ -126,9 +119,13 @@ export async function POST(req: NextRequest) {
       return jsonError("Mahasiswa tidak ditemukan", 404);
     }
 
-    const maxWeeks = setting?.totalWeeks ?? 8;
-    const currentWeek = setting?.currentWeek ?? 3;
-    const weeklyFee = setting?.weeklyFee ?? 5000;
+    if (!setting) {
+      return jsonError("Pengaturan kas belum tersedia di database", 404);
+    }
+
+    const maxWeeks = setting.totalWeeks;
+    const currentWeek = setting.currentWeek;
+    const weeklyFee = setting.weeklyFee;
 
     if (body.week > maxWeeks || body.week > currentWeek) {
       return jsonError(`Pembayaran hanya dapat dilakukan untuk minggu 1 sampai ${currentWeek}`, 400);

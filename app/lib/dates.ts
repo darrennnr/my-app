@@ -39,6 +39,12 @@ export function wibDayOfWeek(date: Date = new Date()): number {
   return new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay();
 }
 
+/** Tanggal hari ini (zona WIB) dalam format input date: "YYYY-MM-DD" */
+export function todayDateInputWib(base: Date = new Date()): string {
+  const p = wibParts(base);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+}
+
 export function formatIndoDateWib(dateInput: Date | string): string {
   const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
   if (Number.isNaN(d.getTime())) return "—";

@@ -55,14 +55,7 @@ export async function GET() {
         ...profile,
         roles: profile.roles.map((r) => r.role.name),
       },
-      classInfo: classInfo ?? {
-        id: 1,
-        name: "TRI B 2026",
-        semester: "Semester 1",
-        academicYear: "2026/2027",
-        semesterStart: null,
-        utsDate: null,
-      },
+      classInfo,
       roster: roster.map((u) => ({
         id: u.id,
         name: u.name,
