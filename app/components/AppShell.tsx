@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { cx } from "../lib/utils";
@@ -90,7 +91,7 @@ export default function AppShell({ children, showSettings = true }: AppShellProp
       <aside className="rail">
         <Link href="/dashboard" className="rail-brand">
           <span className="brand-mark" aria-hidden>
-            <CapIcon size={24} />
+            <Image src="/favicon.webp" alt="" width={40} height={40} priority />
           </span>
           <span className="brand-name">Portal Akademik</span>
         </Link>

@@ -22,7 +22,12 @@ const display = Young_Serif({
 
 export const metadata: Metadata = {
   title: "Portal Akademik",
-  description: "Portal akademik mahasiswa: jadwal, tugas, materi, kas, dan pengumuman kelas.",
+  description:
+    "Portal akademik mahasiswa: jadwal, tugas, materi, kas, dan pengumuman kelas.",
+  icons: {
+    icon: [{ url: "/favicon.webp", type: "image/webp" }],
+    apple: [{ url: "/favicon.webp", type: "image/webp" }],
+  },
 };
 
 export const viewport: Viewport = {
@@ -32,10 +37,18 @@ export const viewport: Viewport = {
   themeColor: colors.surface,
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     // suppressHydrationWarning: atribut data-* pada <html> diisi skrip inline sebelum hydrate
-    <html lang="id" className={`${sans.variable} ${display.variable}`} suppressHydrationWarning>
+    <html
+      lang="id"
+      className={`${sans.variable} ${display.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <style dangerouslySetInnerHTML={{ __html: themeCss }} />
         <script dangerouslySetInnerHTML={{ __html: initScript }} />

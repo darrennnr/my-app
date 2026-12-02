@@ -1,11 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { CategoryTone, TaskStatus } from "../lib/data";
 import { formatDateLineWib } from "../lib/dates";
 import { cx, formatNumber } from "../lib/utils";
-import { CapIcon, ChevronRightIcon } from "./icons";
+import { ChevronRightIcon } from "./icons";
 
 const noopSubscribe = () => () => {};
 const useClientMounted = () =>
@@ -135,7 +136,7 @@ export function BrandMark() {
   return (
     <span className="brand">
       <span className="brand-mark" aria-hidden>
-        <CapIcon size={26} />
+        <Image src="/favicon.webp" alt="" width={40} height={40} priority />
       </span>
       <span className="brand-name">Portal Akademik</span>
     </span>

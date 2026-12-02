@@ -235,9 +235,9 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .brand { display: inline-flex; align-items: center; gap: var(--sp-3); }
 .brand-mark {
   width: 40px; height: 40px; display: grid; place-items: center; flex-shrink: 0;
-  border-radius: var(--r-md); background: var(--primary); color: var(--on-primary);
+  border-radius: var(--r-md); overflow: hidden;
 }
-.brand-mark svg { fill: none; stroke: currentColor; }
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .brand-name { font-family: var(--font-head); font-size: var(--fs-h3); line-height: 1.1; color: var(--ink); }
 
 /* ---------- Tipografi ---------- */
