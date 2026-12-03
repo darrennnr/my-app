@@ -23,7 +23,7 @@ export function ThemeToggle() {
 export function CoverLabel({ name = "" }: { name?: string }) {
   const { classInfo } = useClassInfo();
   const rows = [
-    { key: "Nama", value: name, live: true },
+    { key: "NRP", value: name, live: true },
     { key: "Kelas", value: classInfo?.name ?? "" },
     { key: "Semester", value: classInfo?.semester ?? "" },
   ];
