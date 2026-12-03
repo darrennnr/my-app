@@ -465,10 +465,6 @@ export default function PengaturanPage() {
               </span>
             </div>
             <div className="act-row" style={{ marginTop: "var(--sp-3)" }}>
-              <Link href="/profil/edit" className="btn btn-outline">
-                <EditIcon size={18} />
-                Edit profil
-              </Link>
               <button type="button" className="btn btn-outline" onClick={() => setConfirmOut(true)}>
                 <LogoutIcon size={18} />
                 Keluar

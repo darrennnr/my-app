@@ -1,12 +1,24 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { EyeIcon, EyeOffIcon, MoonIcon, SunIcon } from "../components/icons";
-import { useClassInfo, usePreferences, useSession } from "../components/Providers";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import { CoverLabel, ThemeToggle } from "../components/entry/shared";
+import { ArrowLeftIcon, EyeIcon, EyeOffIcon } from "../components/icons";
+import { useClassInfo, useSession } from "../components/Providers";
 import { BrandMark } from "../components/ui";
 import { api } from "../lib/api-client";
-import { pad2 } from "../lib/utils";
+import { cx, pad2 } from "../lib/utils";
+import "../entry.css";
+
+/** Lama cap "Hadir" terlihat sebelum pindah halaman */
+const STAMP_MS = 700;
 
 const formatClock = (date: Date) =>
   `${pad2(date.getHours())}.${pad2(date.getMinutes())}.${pad2(date.getSeconds())}`;
@@ -16,7 +28,6 @@ type FieldErrors = { identifier?: string; password?: string };
 /** Halaman 2: Login */
 export default function LoginPage() {
   const router = useRouter();
-  const { resolvedTheme, toggleTheme } = usePreferences();
   const { refresh } = useSession();
   const { classInfo } = useClassInfo();
 
@@ -27,10 +38,11 @@ export default function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [stamped, setStamped] = useState(false);
+  const [shake, setShake] = useState(false);
   const [clock, setClock] = useState("--.--.--");
   const identifierRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const isDark = resolvedTheme === "dark";
 
   useEffect(() => {
     const tick = () => setClock(formatClock(new Date()));
@@ -43,7 +55,6 @@ export default function LoginPage() {
     // Event dari autofill tidak selalu punya getModifierState
     setCapsLock(e.getModifierState?.("CapsLock") ?? false);
   };
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -55,6 +66,7 @@ export default function LoginPage() {
     };
     setError("");
     setFieldErrors(nextErrors);
+    if (nextErrors.identifier || nextErrors.password) setShake(true);
     if (nextErrors.identifier) {
       identifierRef.current?.focus();
       return;
@@ -74,11 +86,16 @@ export default function LoginPage() {
           : "Tidak bisa terhubung ke server. Periksa koneksimu, lalu coba lagi."
       );
       setBusy(false);
+      setShake(true);
       if (res.status === 401) passwordRef.current?.select();
       return;
     }
 
-    await refresh();
+    setStamped(true);
+    const reduced =
+      document.documentElement.dataset.motion === "reduce" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    await Promise.all([refresh(), new Promise((r) => setTimeout(r, reduced ? 0 : STAMP_MS))]);
     if (res.data.user.mustChangePassword) {
       router.replace("/pengaturan?ganti-password=1");
     } else {
@@ -86,28 +103,34 @@ export default function LoginPage() {
     }
   };
 
-  return (
+    return (
     <div className="login">
-      <div className="login-top">
-        <span suppressHydrationWarning>{clock}</span>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={isDark ? "Beralih ke mode terang" : "Beralih ke mode gelap"}
-          title={isDark ? "Mode terang" : "Mode gelap"}
-          onClick={toggleTheme}
-        >
-          {isDark ? <SunIcon size={22} /> : <MoonIcon size={22} />}
-        </button>
-      </div>
+      <header className="login-top">
+        <Link href="/" className="login-back">
+          <ArrowLeftIcon size={18} />
+          Halaman depan
+        </Link>
+        <div className="login-tools">
+          <span suppressHydrationWarning>{clock}</span>
+          <ThemeToggle />
+        </div>
+      </header>
 
       <main className="login-main">
-        <section className="login-sheet" aria-labelledby="login-title">
-          <BrandMark />
-          <h1 id="login-title">Masuk</h1>
-          <p className="login-lead">
-            Pakai email atau NRP yang terdaftar{classInfo ? ` di kelas ${classInfo.name}` : ""}.
-          </p>
+        <div
+          className={cx("book", shake && "shake")}
+          onAnimationEnd={(e) => e.animationName === "book-shake" && setShake(false)}
+        >
+          <div className="cover book-cover">
+            <BrandMark />
+            <CoverLabel name={identifier} />
+          </div>
+
+          <section className="book-page" aria-labelledby="login-title">
+            <h1 id="login-title">Masuk</h1>
+            <p className="login-lead">
+              Pakai email atau NRP yang terdaftar{classInfo ? ` di kelas ${classInfo.name}` : ""}.
+            </p>
 
           {/* method="post": password tidak ikut ke URL bila form terkirim sebelum halaman siap */}
           <form className="login-form" method="post" onSubmit={handleSubmit} noValidate>
@@ -193,10 +216,20 @@ export default function LoginPage() {
             </div>
 
             <button type="submit" className="btn btn-solid btn-lg btn-block" disabled={busy}>
-              {busy ? "Memproses..." : "Masuk"}
+              {stamped ? "Berhasil masuk" : busy ? "Memeriksa..." : "Masuk"}
             </button>
           </form>
-        </section>
+
+            <p className="login-help">Lupa password? Minta admin kelas membuatkan password sementara.</p>
+
+            {stamped && (
+              <div className="stamp" role="status">
+                <strong>HADIR</strong>
+                <span suppressHydrationWarning>pukul {clock.slice(0, 5)}</span>
+              </div>
+            )}
+          </section>
+        </div>
       </main>
     </div>
   );

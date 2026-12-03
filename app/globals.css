@@ -441,33 +441,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 }
 @media (min-width: 1024px) { .toast { bottom: var(--sp-6); } }
 
-/* ---------- Splash & Login ---------- */
-.center-screen { min-height: 100dvh; display: grid; place-items: center; background: var(--surface); }
-
-.login { min-height: 100dvh; display: flex; flex-direction: column; background: var(--surface); }
-.login-top {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: var(--sp-3) clamp(var(--sp-4), 5vw, 40px);
-  font-size: var(--fs-md); font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums;
-}
-.login-main { flex: 1; display: grid; place-items: center; padding: var(--sp-4) var(--sp-4) 56px; }
-.login-sheet {
-  position: relative; width: 100%; max-width: 460px;
-  padding: 36px 32px 32px 76px;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: var(--shadow-md);
-}
-.login-sheet::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 52px; width: 1px;
-  background: var(--margin); opacity: 0.75;
-}
-.login-sheet h1 { margin: var(--sp-6) 0 var(--sp-1); font-family: var(--font-head); font-size: calc(36px * var(--fs-scale)); font-weight: 400; line-height: 1.1; }
-.login-lead { margin-bottom: var(--sp-6); font-size: var(--fs-md); color: var(--ink-3); }
-.login-form { display: grid; gap: var(--sp-4); }
-.login-form .btn-lg { margin-top: var(--sp-2); }
-.login-error {
-  padding: var(--sp-3); border-radius: var(--r-sm); background: var(--bad-soft); color: var(--bad-ink);
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent); font-size: var(--fs-sm); font-weight: 600;
-}
+/* ---------- Input dengan tombol (password) ---------- */
 .input-wrap { position: relative; }
 .input-wrap .input { padding-right: 52px; }
 .input-toggle {
@@ -476,10 +450,6 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   border-radius: var(--r-sm); color: var(--ink-3); transition: var(--tr-colors);
 }
 .input-toggle:hover { background: var(--surface-2); color: var(--ink); }
-@media (max-width: 520px) {
-  .login-sheet { padding: 28px 20px 24px 56px; }
-  .login-sheet::before { left: 36px; }
-}
 
 /* ---------- Dashboard ---------- */
 .dash-head { margin-bottom: var(--sp-5); }

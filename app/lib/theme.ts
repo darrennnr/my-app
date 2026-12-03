@@ -12,6 +12,7 @@ import type { CSSProperties } from "react";
  * disuntik lewat <style> di app/layout.tsx. Pakai lewat `var(--<key>)` di CSS
  * atau lewat helper `color()` di TSX. Jangan menulis kode warna di file lain.
  */
+
 export const colors = {
   /* Surface: kertas */
   surface: "#f4f1ea",
@@ -74,6 +75,11 @@ export const colors = {
   margin: "#d4503e",
   hl: "#f7e7b0",
 
+  /* Sampul buku (landing & login) */
+  cover: "#1c3a9a",
+  "on-cover": "#fcfaf5",
+  "cover-line": "rgba(252, 250, 245, 0.13)",
+
   /* Overlay & garis bantu */
   overlay: "rgba(26, 32, 56, 0.5)",
   glass: "rgba(252, 250, 245, 0.72)",
@@ -105,7 +111,8 @@ export const shadows = {
   "shadow-xs": "0 1px 0 rgba(26, 32, 56, 0.05)",
   "shadow-sm": "0 1px 2px rgba(26, 32, 56, 0.1)",
   shadow: "0 2px 6px rgba(26, 32, 56, 0.08), 0 1px 2px rgba(26, 32, 56, 0.06)",
-  "shadow-md": "0 14px 30px -8px rgba(26, 32, 56, 0.24), 0 3px 8px rgba(26, 32, 56, 0.08)",
+  "shadow-md":
+    "0 14px 30px -8px rgba(26, 32, 56, 0.24), 0 3px 8px rgba(26, 32, 56, 0.08)",
   "shadow-sticky": "6px 0 8px -6px rgba(26, 32, 56, 0.14)",
 } as const;
 
@@ -168,6 +175,10 @@ export const darkColors: Partial<Record<ColorToken, string>> = {
   margin: "#e86f5c",
   hl: "rgba(232, 191, 90, 0.22)",
 
+  cover: "#222f66",
+  "on-cover": "#eeeadf",
+  "cover-line": "rgba(238, 234, 223, 0.1)",
+
   overlay: "rgba(5, 8, 20, 0.65)",
   glass: "rgba(255, 255, 255, 0.07)",
   "grid-line": "rgba(238, 234, 223, 0.14)",
@@ -190,7 +201,8 @@ export const darkShadows: Record<ShadowToken, string> = {
   "shadow-xs": "0 1px 0 rgba(0, 0, 0, 0.3)",
   "shadow-sm": "0 1px 2px rgba(0, 0, 0, 0.45)",
   shadow: "0 2px 6px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3)",
-  "shadow-md": "0 14px 30px -8px rgba(0, 0, 0, 0.6), 0 3px 8px rgba(0, 0, 0, 0.3)",
+  "shadow-md":
+    "0 14px 30px -8px rgba(0, 0, 0, 0.6), 0 3px 8px rgba(0, 0, 0, 0.3)",
   "shadow-sticky": "6px 0 8px -6px rgba(0, 0, 0, 0.5)",
 };
 
@@ -256,7 +268,11 @@ const contrastDark: Partial<Record<ColorToken, string>> = {
 /** Referensi CSS variable untuk dipakai di style inline: color("accent") -> "var(--accent)" */
 export const color = (token: ColorToken) => `var(--${token})`;
 
-const block = (selector: string, vars: Record<string, string | undefined>, extra = "") =>
+const block = (
+  selector: string,
+  vars: Record<string, string | undefined>,
+  extra = "",
+) =>
   `${selector}{${Object.entries(vars)
     .filter(([, value]) => value !== undefined)
     .map(([key, value]) => `--${key}:${value}`)
@@ -269,12 +285,19 @@ const block = (selector: string, vars: Record<string, string | undefined>, extra
  */
 export const themeCss = [
   block(":root", { ...colors, ...shadows }, "color-scheme:light"),
-  block(':root[data-theme="dark"]', { ...darkColors, ...darkShadows }, "color-scheme:dark"),
+  block(
+    ':root[data-theme="dark"]',
+    { ...darkColors, ...darkShadows },
+    "color-scheme:dark",
+  ),
   block(':root[data-contrast="high"]', contrastLight),
   block(':root[data-theme="dark"][data-contrast="high"]', contrastDark),
 ].join("\n");
 
 /** @deprecated Diganti `themeCss`. Dipertahankan agar import lama tidak rusak. */
 export const themeVars = Object.fromEntries(
-  Object.entries({ ...colors, ...shadows }).map(([key, value]) => [`--${key}`, value])
+  Object.entries({ ...colors, ...shadows }).map(([key, value]) => [
+    `--${key}`,
+    value,
+  ]),
 ) as unknown as CSSProperties;
